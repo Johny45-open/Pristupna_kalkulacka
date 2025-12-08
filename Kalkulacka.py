@@ -110,25 +110,35 @@ class Calculator(QWidget):
                 numbers = [float(x.strip()) for x in expr.split(',') if x.strip()]
                 if not numbers:
                     raise ValueError("Seznam je prázdný")
+                
+                n = len(numbers)
                 if sender == 'avg':
                     result = statistics.mean(numbers)
+                    description = f"Průměr ze {n} hodnot je {result}"
                 elif sender == 'med':
                     result = statistics.median(numbers)
+                    description = f"Medián ze {n} hodnot je {result}"
                 elif sender == 'var':
-                    result = statistics.variance(numbers) if len(numbers) > 1 else 0
+                    result = statistics.variance(numbers) if n > 1 else 0
+                    description = f"Rozptyl ze {n} hodnot je {result}"
                 elif sender == 'std':
-                    result = statistics.stdev(numbers) if len(numbers) > 1 else 0
+                    result = statistics.stdev(numbers) if n > 1 else 0
+                    description = f"Směrodatná odchylka ze {n} hodnot je {result}"
                 elif sender == 'min':
                     result = min(numbers)
+                    description = f"Minimum ze {n} hodnot je {result}"
                 elif sender == 'max':
                     result = max(numbers)
+                    description = f"Maximum ze {n} hodnot je {result}"
                 elif sender == 'range':
                     result = max(numbers) - min(numbers)
+                    description = f"Rozsah ze {n} hodnot je {result}"
                 else:
                     return
-                msg = f"Výsledek: {result} ze {len(numbers)} hodnot"
-                self.display.setText(msg)
-                self.voice.speak(msg)
+
+                # Zobrazí a přečte s vysvětlením, co to je
+                self.display.setText(description)
+                self.voice.speak(description)
 
             elif mode == "Převody":
                 val = float(expr)

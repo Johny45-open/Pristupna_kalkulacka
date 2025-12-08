@@ -1,14 +1,11 @@
-# main_science.py
-import sys
-import threading
+import sys, threading, math, statistics, io
 from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox
 from gtts import gTTS
 import pygame
-import io
-import math
 
 pygame.mixer.init()
 
+# ------------------ VOICE ------------------
 class VoiceManager:
     def __init__(self):
         self.lock = threading.Lock()
@@ -27,22 +24,22 @@ class VoiceManager:
             while pygame.mixer.music.get_busy():
                 pygame.time.Clock().tick(10)
 
+# ------------------ CALCULATOR ------------------
 class Calculator(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Přístupná Kalkulačka - Vědecký režim")
+        self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
         self.create_ui()
 
     def create_ui(self):
         layout = QVBoxLayout()
         self.display = QLineEdit()
-        self.display.setPlaceholderText("Zadej výraz...")
+        self.display.setPlaceholderText("Zadej výraz nebo seznam čísel pro statistiku (oddělené čárkou)...")
         layout.addWidget(self.display)
 
-        # Volba režimu: Základní / Vědecký
         self.mode_combo = QComboBox()
-        self.mode_combo.addItems(["Základní", "Vědecký"])
+        self.mode_combo.addItems(["Základní","Vědecký","Statistika","Převody"])
         layout.addWidget(self.mode_combo)
 
         grid = QGridLayout()
@@ -55,49 +52,83 @@ class Calculator(QWidget):
             # vědecké
             ('sin',5,0),('cos',5,1),('tan',5,2),('cot',5,3),
             ('asin',6,0),('acos',6,1),('atan',6,2),('log',6,3),
-            ('ln',7,0),('rad',7,1),('deg',7,2)
+            ('ln',7,0),('rad',7,1),('deg',7,2),
+            # statistika
+            ('avg',8,0),('med',8,1),('var',8,2),('std',8,3),
+            # převody
+            ('m↔km',9,0),('g↔kg',9,1),('l↔ml',9,2),('°C↔°F',9,3)
         ]
 
         for text, row, col in buttons:
             btn = QPushButton(text)
-            btn.clicked.connect(self.on_button_click)
+            btn.clicked.connect(lambda _, t=text: self.on_button_click(t))
             grid.addWidget(btn, row, col)
 
         layout.addLayout(grid)
         self.setLayout(layout)
 
-    def on_button_click(self):
-        sender = self.sender().text()
+    # ------------------ LOGIKA ------------------
+    def on_button_click(self, sender):
         expr = self.display.text()
+        mode = self.mode_combo.currentText()
+        try:
+            if sender == 'C':
+                self.display.clear()
+                return
 
-        if sender == 'C':
-            self.display.clear()
-        elif sender == '=':
-            try:
-                expr = expr.replace('%','/100')
-                expr = expr.replace('√','math.sqrt')
-                # nahrazení funkcí math
-                expr = expr.replace('sin','math.sin')
-                expr = expr.replace('cos','math.cos')
-                expr = expr.replace('tan','math.tan')
-                expr = expr.replace('cot','lambda x:1/math.tan(x)')
-                expr = expr.replace('asin','math.asin')
-                expr = expr.replace('acos','math.acos')
-                expr = expr.replace('atan','math.atan')
-                expr = expr.replace('log','math.log10')
-                expr = expr.replace('ln','math.log')
-                expr = expr.replace('rad','math.radians')
-                expr = expr.replace('deg','math.degrees')
-                
-                result = eval(expr, {"__builtins__": {}}, {"math": math})
+            if mode in ["Základní","Vědecký"]:
+                if sender == '=':
+                    result = self.eval_expression(expr, mode)
+                    self.display.setText(str(result))
+                    self.voice.speak(f"Výsledek je {result}")
+                else:
+                    self.display.setText(expr + sender)
+
+            elif mode == "Statistika":
+                numbers = [float(x.strip()) for x in expr.split(',')]
+                if sender == 'avg':
+                    result = statistics.mean(numbers)
+                elif sender == 'med':
+                    result = statistics.median(numbers)
+                elif sender == 'var':
+                    result = statistics.variance(numbers)
+                elif sender == 'std':
+                    result = statistics.stdev(numbers)
+                else:
+                    return
                 self.display.setText(str(result))
                 self.voice.speak(f"Výsledek je {result}")
-            except Exception as e:
-                self.display.setText("Chyba")
-                self.voice.speak("Chyba ve výpočtu")
-        else:
-            self.display.setText(expr + sender)
 
+            elif mode == "Převody":
+                val = float(expr)
+                if sender == 'm↔km':
+                    result = val/1000 if val >= 1000 else val*1000
+                elif sender == 'g↔kg':
+                    result = val/1000 if val >= 1000 else val*1000
+                elif sender == 'l↔ml':
+                    result = val/1000 if val >= 1000 else val*1000
+                elif sender == '°C↔°F':
+                    result = (val-32)*5/9 if val > 100 else val*9/5 +32
+                else:
+                    return
+                self.display.setText(str(result))
+                self.voice.speak(f"Převedeno: {result}")
+
+        except Exception as e:
+            self.display.setText("Chyba")
+            self.voice.speak("Chyba ve výpočtu")
+
+    def eval_expression(self, expr, mode):
+        expr = expr.replace('%','/100').replace('√','math.sqrt')
+        if mode == "Vědecký":
+            expr = expr.replace('sin','math.sin').replace('cos','math.cos').replace('tan','math.tan')
+            expr = expr.replace('cot','lambda x:1/math.tan(x)')
+            expr = expr.replace('asin','math.asin').replace('acos','math.acos').replace('atan','math.atan')
+            expr = expr.replace('log','math.log10').replace('ln','math.log')
+            expr = expr.replace('rad','math.radians').replace('deg','math.degrees')
+        return eval(expr, {"__builtins__": {}}, {"math": math})
+
+# ------------------ SPUŠTĚNÍ ------------------
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     calc = Calculator()

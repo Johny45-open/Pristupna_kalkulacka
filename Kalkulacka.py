@@ -137,9 +137,22 @@ class Calculator(QWidget):
                 self.display.setText(str(result))
                 self.voice.speak(f"Převedeno: {result}")
 
+        except ZeroDivisionError:
+            msg = "Chyba: Dělení nulou není povoleno. Zkontrolujte, zda nedělíte číslem 0."
+            self.display.setText(msg)
+            self.voice.speak(msg)
+        except ValueError as ve:
+            msg = f"Chyba: Neplatná hodnota. {ve}. Zkontrolujte, zda je výraz správně napsaný."
+            self.display.setText(msg)
+            self.voice.speak(msg)
+        except SyntaxError:
+            msg = "Chyba: Nesprávný zápis výrazu. Zkontrolujte závorky a operátory."
+            self.display.setText(msg)
+            self.voice.speak(msg)
         except Exception as e:
-            self.display.setText("Chyba")
-            self.voice.speak("Chyba ve výpočtu")
+            msg = f"Neznámá chyba: {e}. Zkontrolujte výraz nebo použijte jiný režim."
+            self.display.setText(msg)
+            self.voice.speak(msg)
 
     def eval_expression(self, expr, mode):
         expr = expr.replace('%','/100').replace('√','math.sqrt')

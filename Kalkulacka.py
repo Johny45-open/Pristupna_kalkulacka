@@ -1,4 +1,5 @@
 import sys, threading, math, statistics, io
+from collections import Counter
 from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox
 from PyQt6.QtCore import Qt
 from gtts import gTTS
@@ -113,10 +114,15 @@ class Calculator(QWidget):
     def memory_add(self):
         try:
             value = float(self.display.text())
-            self.stat_memory.append(value)
-            count = len(self.stat_memory)
-            self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {count} hodnot.")
-            self.display.setText(f"DATA SET = {count} hodnot")
+            self.stat_memory.append(value)  # přidání do paměti
+            count = len(self.stat_memory)   # počet položek
+            total_sum = sum(self.stat_memory)  # součet všech hodnot
+            # spočítáme, kolikrát se každé číslo opakuje
+            counter = Counter(self.stat_memory)
+            repeats = ', '.join(f"{num}×{cnt}" for num, cnt in counter.items())
+            # hlas a displej
+            self.voice.speak(f"Hodnota {value} byla přidána. Celkem je {count} hodnot, součet {total_sum}. {repeats}")
+            self.display.setText(f"DATA SET ({count} hodnot) = {repeats}, součet = {total_sum}")
         except ValueError:
             self.voice.speak("Chyba: nelze přidat neplatnou hodnotu")
 
@@ -126,9 +132,11 @@ class Calculator(QWidget):
             self.display.setText("DATA SET = 0 hodnot")
         else:
             count = len(self.stat_memory)
-            values = ', '.join(str(v) for v in self.stat_memory)
-            self.voice.speak(f"V paměti je {count} hodnot: {values}")
-            self.display.setText(f"DATA SET = {count} hodnot")
+            total_sum = sum(self.stat_memory)
+            counter = Counter(self.stat_memory)
+            repeats = ', '.join(f"{num}×{cnt}" for num, cnt in counter.items())
+            self.voice.speak(f"V paměti je {count} hodnot, součet {total_sum}: {repeats}")
+            self.display.setText(f"DATA SET ({count} hodnot) = {repeats}, součet = {total_sum}")
 
     def memory_clear(self):
         self.stat_memory.clear()

@@ -75,6 +75,7 @@ class Calculator(QWidget):
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
         self.stat_memory = {}       # hodnota: počet výskytů
+        self.last_number = None     # poslední zadané číslo
         self.create_ui()
 
     def create_ui(self):
@@ -134,18 +135,17 @@ class Calculator(QWidget):
 
     # ------------------ PAMĚŤ ------------------
     def memory_add(self):
-        try:
-            value = float(self.display.text())
-            if value in self.stat_memory:
-                self.stat_memory[value] += 1
-            else:
-                self.stat_memory[value] = 1
-
-            total_count = sum(self.stat_memory.values())
-            self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {total_count} hodnot.")
-            self.display.setText(f"DATA SET = {total_count} hodnot")
-        except ValueError:
-            self.voice.speak("Chyba: nelze přidat neplatnou hodnotu")
+        if self.last_number is None:
+            self.voice.speak("Chyba: není žádné číslo k přidání")
+            return
+        value = self.last_number
+        if value in self.stat_memory:
+            self.stat_memory[value] += 1
+        else:
+            self.stat_memory[value] = 1
+        total_count = sum(self.stat_memory.values())
+        self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {total_count} hodnot.")
+        self.display.setText(f"DATA SET = {total_count} hodnot")
 
     def memory_recall(self):
         dlg = MemoryDialog(self.stat_memory, self.voice)
@@ -155,6 +155,7 @@ class Calculator(QWidget):
         self.stat_memory.clear()
         self.voice.speak("Paměť byla vymazána")
         self.display.setText("DATA SET = 0 hodnot")
+        self.last_number = None
 
     # ------------------ LOGIKA ------------------
     def on_button_click(self, sender):
@@ -168,10 +169,15 @@ class Calculator(QWidget):
                 elif sender == '=':
                     result = self.eval_expression(expr, mode)
                     self.display.setText(str(result))
+                    self.last_number = result
                     self.voice.speak(f"Výsledek je {result}")
                     return
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
+                try:
+                    self.last_number = float(self.display.text())
+                except:
+                    pass
                 return
 
             elif mode == "Statistika":

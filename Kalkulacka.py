@@ -75,8 +75,9 @@ class Calculator(QWidget):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
-        self.stat_memory = {}       # hodnota: počet výskytů
-        self.last_number = None     # poslední zadané číslo
+        self.stat_memory = {}       # pro statistiku: hodnota: počet
+        self.memory = {}            # globální paměť
+        self.last_number = None     # poslední validní číslo
         self.create_ui()
 
     def create_ui(self):
@@ -109,13 +110,14 @@ class Calculator(QWidget):
                 ('4',1,0),('5',1,1),('6',1,2),('*',1,3),
                 ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
                 ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
-                ('C',4,0),('%',4,1),('√',4,2)
+                ('C',4,0),('%',4,1),('√',4,2),
+                ('M+',5,0),('MR',5,1),('MC',5,2)
             ]
             if mode == "Vědecký":
                 buttons += [
-                    ('sin',5,0),('cos',5,1),('tan',5,2),('cot',5,3),
-                    ('asin',6,0),('acos',6,1),('atan',6,2),('log',6,3),
-                    ('ln',7,0),('rad',7,1),('deg',7,2)
+                    ('sin',6,0),('cos',6,1),('tan',6,2),('cot',6,3),
+                    ('asin',7,0),('acos',7,1),('atan',7,2),('log',7,3),
+                    ('ln',8,0),('rad',8,1),('deg',8,2)
                 ]
         elif mode == "Statistika":
             buttons = [
@@ -140,22 +142,35 @@ class Calculator(QWidget):
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
         value = self.last_number
+        if value in self.memory:
+            self.memory[value] += 1
+        else:
+            self.memory[value] = 1
+        # statistická paměť dostane stejnou hodnotu
         if value in self.stat_memory:
             self.stat_memory[value] += 1
         else:
             self.stat_memory[value] = 1
-        total_count = sum(self.stat_memory.values())
-        self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {total_count} hodnot.")
-        self.display.setText(f"DATA SET = {total_count} hodnot")
+        total_count = sum(self.memory.values())
+        self.voice.speak(f"Hodnota {value} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
+        self.display.setText(f"Paměť = {total_count} hodnot")
 
     def memory_recall(self):
-        dlg = MemoryDialog(self.stat_memory, self.voice)
-        dlg.exec()
+        if not self.memory:
+            self.voice.speak("Paměť je prázdná")
+            self.display.setText("Paměť je prázdná")
+            return
+        # vloží poslední číslo z paměti do display
+        last_val = list(self.memory.keys())[-1]
+        self.display.setText(str(last_val))
+        self.last_number = last_val
+        self.voice.speak(f"Paměť: {last_val}")
 
     def memory_clear(self):
+        self.memory.clear()
         self.stat_memory.clear()
         self.voice.speak("Paměť byla vymazána")
-        self.display.setText("DATA SET = 0 hodnot")
+        self.display.setText("Paměť = 0 hodnot")
         self.last_number = None
 
     # ------------------ LOGIKA ------------------
@@ -173,26 +188,30 @@ class Calculator(QWidget):
                     self.last_number = result
                     self.voice.speak(f"Výsledek je {result}")
                     return
+            if sender in ['M+','MR','MC']:
+                if sender == 'M+':
+                    self.memory_add()
+                elif sender == 'MR':
+                    self.memory_recall()
+                elif sender == 'MC':
+                    self.memory_clear()
+                return
+
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
                 return
 
             elif mode == "Statistika":
-                if sender == 'M+':
-                    self.memory_add()
-                    return
-                elif sender == 'MR':
-                    self.memory_recall()
-                    return
-                elif sender == 'MC':
-                    self.memory_clear()
+                if sender == 'DATA SET':
+                    dlg = MemoryDialog(self.stat_memory, self.voice)
+                    dlg.exec()
                     return
 
                 if not self.stat_memory:
                     self.voice.speak("Nebyla vložena žádná čísla")
                     return
 
-                # Vytvoření seznamu hodnot s opakováními
+                # seznam hodnot pro statistiku
                 numbers = []
                 for val, count in self.stat_memory.items():
                     numbers.extend([val]*count)
@@ -239,9 +258,6 @@ class Calculator(QWidget):
                     return
                 self.display.setText(str(result))
                 self.voice.speak(f"Převedeno: {result}")
-
-            elif sender == 'DATA SET':
-                self.memory_recall()
 
         except ZeroDivisionError:
             msg = "Chyba: Dělení nulou není povoleno."

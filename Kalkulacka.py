@@ -1,5 +1,5 @@
 import sys, threading, math, statistics, io
-from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel
 from PyQt6.QtCore import Qt
 from gtts import gTTS
 import pygame
@@ -24,6 +24,37 @@ class VoiceManager:
             pygame.mixer.music.play()
             while pygame.mixer.music.get_busy():
                 pygame.time.Clock().tick(10)
+
+# ------------------ STATISTICKÝ DIALOG ------------------
+class StatDialog(QDialog):
+    def __init__(self, voice):
+        super().__init__()
+        self.voice = voice
+        self.numbers = []
+        self.setWindowTitle("Vlož čísla pro statistiku")
+        layout = QVBoxLayout()
+        
+        self.label = QLabel("Zadej čísla oddělená čárkou:")
+        layout.addWidget(self.label)
+        
+        self.input_line = QLineEdit()
+        layout.addWidget(self.input_line)
+        
+        self.ok_btn = QPushButton("OK")
+        self.ok_btn.clicked.connect(self.on_ok)
+        layout.addWidget(self.ok_btn)
+        
+        self.setLayout(layout)
+    
+    def on_ok(self):
+        try:
+            text = self.input_line.text()
+            self.numbers = [float(x.strip()) for x in text.split(',') if x.strip()]
+            count = len(self.numbers)
+            self.voice.speak(f"Bylo vloženo {count} hodnot")
+            self.accept()
+        except ValueError:
+            self.voice.speak("Chyba: Zkontrolujte, zda jsou všechna čísla platná")
 
 # ------------------ NUMERIC BLOCK LINEEDIT ------------------
 class NumLineEdit(QLineEdit):
@@ -51,92 +82,122 @@ class Calculator(QWidget):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
+        self.stat_numbers = []
         self.create_ui()
 
     def create_ui(self):
         layout = QVBoxLayout()
         self.display = NumLineEdit()
-        self.display.setPlaceholderText("Zadej výraz nebo seznam čísel pro statistiku (oddělené čárkou)...")
+        self.display.setPlaceholderText("Zadej výraz...")
         layout.addWidget(self.display)
 
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Základní","Vědecký","Statistika","Převody"])
+        self.mode_combo.currentTextChanged.connect(self.mode_changed)
         layout.addWidget(self.mode_combo)
 
-        grid = QGridLayout()
-        buttons = [
-            # základní a vědecký
-            ('7',0,0),('8',0,1),('9',0,2),('/',0,3),
-            ('4',1,0),('5',1,1),('6',1,2),('*',1,3),
-            ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
-            ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
-            ('C',4,0),('%',4,1),('√',4,2),
-            ('sin',5,0),('cos',5,1),('tan',5,2),('cot',5,3),
-            ('asin',6,0),('acos',6,1),('atan',6,2),('log',6,3),
-            ('ln',7,0),('rad',7,1),('deg',7,2),
-            # statistika
-            ('avg',8,0),('med',8,1),('var',8,2),('std',8,3),
-            ('min',9,0),('max',9,1),('range',9,2),
-            # převody
-            ('m↔km',10,0),('g↔kg',10,1),('l↔ml',10,2),('°C↔°F',10,3)
-        ]
+        self.grid = QGridLayout()
+        layout.addLayout(self.grid)
+        self.setLayout(layout)
+
+        self.create_buttons("Základní")  # startovní režim
+
+    def mode_changed(self, mode):
+        # Vyčisti grid a znovu vytvoř tlačítka podle režimu
+        for i in reversed(range(self.grid.count())):
+            self.grid.itemAt(i).widget().setParent(None)
+        self.create_buttons(mode)
+        if mode == "Statistika":
+            self.open_stat_dialog()
+
+    def create_buttons(self, mode):
+        self.buttons = []
+        if mode in ["Základní","Vědecký"]:
+            buttons = [
+                ('7',0,0),('8',0,1),('9',0,2),('/',0,3),
+                ('4',1,0),('5',1,1),('6',1,2),('*',1,3),
+                ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
+                ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
+                ('C',4,0),('%',4,1),('√',4,2)
+            ]
+            if mode == "Vědecký":
+                buttons += [
+                    ('sin',5,0),('cos',5,1),('tan',5,2),('cot',5,3),
+                    ('asin',6,0),('acos',6,1),('atan',6,2),('log',6,3),
+                    ('ln',7,0),('rad',7,1),('deg',7,2)
+                ]
+        elif mode == "Statistika":
+            buttons = [
+                ('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),('Směrodatná odchylka',0,3),
+                ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2)
+            ]
+        elif mode == "Převody":
+            buttons = [
+                ('m↔km',0,0),('g↔kg',0,1),('l↔ml',0,2),('°C↔°F',0,3)
+            ]
 
         for text, row, col in buttons:
             btn = QPushButton(text)
             btn.clicked.connect(lambda _, t=text: self.on_button_click(t))
-            grid.addWidget(btn, row, col)
+            self.grid.addWidget(btn, row, col)
+            self.buttons.append(btn)
 
-        layout.addLayout(grid)
-        self.setLayout(layout)
+    # ------------------ STATISTICKÝ DIALOG ------------------
+    def open_stat_dialog(self):
+        dialog = StatDialog(self.voice)
+        if dialog.exec():
+            self.stat_numbers = dialog.numbers
+            self.voice.speak(f"Statistický režim připraven. Bylo vloženo {len(self.stat_numbers)} hodnot.")
+        else:
+            self.mode_combo.setCurrentText("Základní")  # pokud se dialog zavře bez vložení
 
     # ------------------ LOGIKA ------------------
     def on_button_click(self, sender):
         expr = self.display.text()
         mode = self.mode_combo.currentText()
         try:
-            if sender == 'C':
-                self.display.clear()
-                return
-
-            if mode in ["Základní","Vědecký"]:
-                if sender == '=':
+            if sender in ['C','='] and mode in ["Základní","Vědecký"]:
+                if sender == 'C':
+                    self.display.clear()
+                    return
+                elif sender == '=':
                     result = self.eval_expression(expr, mode)
                     self.display.setText(str(result))
                     self.voice.speak(f"Výsledek je {result}")
-                else:
-                    self.display.setText(expr + sender)
+                    return
+            if mode in ["Základní","Vědecký"]:
+                self.display.setText(expr + sender)
+                return
 
             elif mode == "Statistika":
-                numbers = [float(x.strip()) for x in expr.split(',') if x.strip()]
-                if not numbers:
-                    raise ValueError("Seznam je prázdný")
-                
-                n = len(numbers)
-                if sender == 'avg':
+                if not self.stat_numbers:
+                    self.voice.speak("Nebyla vložena žádná čísla")
+                    return
+                n = len(self.stat_numbers)
+                numbers = self.stat_numbers
+                if sender == 'Průměr':
                     result = statistics.mean(numbers)
                     description = f"Průměr ze {n} hodnot je {result}"
-                elif sender == 'med':
+                elif sender == 'Medián':
                     result = statistics.median(numbers)
                     description = f"Medián ze {n} hodnot je {result}"
-                elif sender == 'var':
+                elif sender == 'Rozptyl':
                     result = statistics.variance(numbers) if n > 1 else 0
                     description = f"Rozptyl ze {n} hodnot je {result}"
-                elif sender == 'std':
+                elif sender == 'Směrodatná odchylka':
                     result = statistics.stdev(numbers) if n > 1 else 0
                     description = f"Směrodatná odchylka ze {n} hodnot je {result}"
-                elif sender == 'min':
+                elif sender == 'Minimum':
                     result = min(numbers)
                     description = f"Minimum ze {n} hodnot je {result}"
-                elif sender == 'max':
+                elif sender == 'Maximum':
                     result = max(numbers)
                     description = f"Maximum ze {n} hodnot je {result}"
-                elif sender == 'range':
+                elif sender == 'Rozsah':
                     result = max(numbers) - min(numbers)
                     description = f"Rozsah ze {n} hodnot je {result}"
                 else:
                     return
-
-                # Zobrazí a přečte s vysvětlením, co to je
                 self.display.setText(description)
                 self.voice.speak(description)
 
@@ -156,19 +217,19 @@ class Calculator(QWidget):
                 self.voice.speak(f"Převedeno: {result}")
 
         except ZeroDivisionError:
-            msg = "Chyba: Dělení nulou není povoleno. Zkontrolujte, zda nedělíte číslem 0."
+            msg = "Chyba: Dělení nulou není povoleno."
             self.display.setText(msg)
             self.voice.speak(msg)
         except ValueError as ve:
-            msg = f"Chyba: Neplatná hodnota. {ve}. Zkontrolujte, zda je výraz správně napsaný."
+            msg = f"Chyba: Neplatná hodnota. {ve}"
             self.display.setText(msg)
             self.voice.speak(msg)
         except SyntaxError:
-            msg = "Chyba: Nesprávný zápis výrazu. Zkontrolujte závorky a operátory."
+            msg = "Chyba: Nesprávný zápis výrazu."
             self.display.setText(msg)
             self.voice.speak(msg)
         except Exception as e:
-            msg = f"Neznámá chyba: {e}. Zkontrolujte výraz nebo použijte jiný režim."
+            msg = f"Neznámá chyba: {e}"
             self.display.setText(msg)
             self.voice.speak(msg)
 

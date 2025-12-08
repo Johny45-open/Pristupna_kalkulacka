@@ -1,5 +1,5 @@
 import sys, threading, math, statistics, io
-from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox
 from PyQt6.QtCore import Qt
 from gtts import gTTS
 import pygame
@@ -24,37 +24,6 @@ class VoiceManager:
             pygame.mixer.music.play()
             while pygame.mixer.music.get_busy():
                 pygame.time.Clock().tick(10)
-
-# ------------------ STATISTICKÝ DIALOG ------------------
-class StatDialog(QDialog):
-    def __init__(self, voice):
-        super().__init__()
-        self.voice = voice
-        self.numbers = []
-        self.setWindowTitle("Vlož čísla pro statistiku")
-        layout = QVBoxLayout()
-        
-        self.label = QLabel("Zadej čísla oddělená čárkou:")
-        layout.addWidget(self.label)
-        
-        self.input_line = QLineEdit()
-        layout.addWidget(self.input_line)
-        
-        self.ok_btn = QPushButton("OK")
-        self.ok_btn.clicked.connect(self.on_ok)
-        layout.addWidget(self.ok_btn)
-        
-        self.setLayout(layout)
-    
-    def on_ok(self):
-        try:
-            text = self.input_line.text()
-            self.numbers = [float(x.strip()) for x in text.split(',') if x.strip()]
-            count = len(self.numbers)
-            self.voice.speak(f"Bylo vloženo {count} hodnot")
-            self.accept()
-        except ValueError:
-            self.voice.speak("Chyba: Zkontrolujte, zda jsou všechna čísla platná")
 
 # ------------------ NUMERIC BLOCK LINEEDIT ------------------
 class NumLineEdit(QLineEdit):
@@ -82,14 +51,13 @@ class Calculator(QWidget):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
-        self.stat_numbers = []      # čísla z dialogu
         self.stat_memory = []       # paměť M+
         self.create_ui()
 
     def create_ui(self):
         layout = QVBoxLayout()
         self.display = NumLineEdit()
-        self.display.setPlaceholderText("Zadej výraz...")
+        self.display.setPlaceholderText("Zadej číslo nebo výraz...")
         layout.addWidget(self.display)
 
         self.mode_combo = QComboBox()
@@ -107,8 +75,6 @@ class Calculator(QWidget):
         for i in reversed(range(self.grid.count())):
             self.grid.itemAt(i).widget().setParent(None)
         self.create_buttons(mode)
-        if mode == "Statistika":
-            self.open_stat_dialog()
 
     def create_buttons(self, mode):
         self.buttons = []
@@ -143,21 +109,16 @@ class Calculator(QWidget):
             self.grid.addWidget(btn, row, col)
             self.buttons.append(btn)
 
-    # ------------------ STATISTICKÝ DIALOG ------------------
-    def open_stat_dialog(self):
-        dialog = StatDialog(self.voice)
-        if dialog.exec():
-            self.stat_numbers = dialog.numbers
-            self.voice.speak(f"Statistický režim připraven. Bylo vloženo {len(self.stat_numbers)} hodnot.")
-        else:
-            self.mode_combo.setCurrentText("Základní")
-
     # ------------------ PAMĚŤ ------------------
-    def memory_add(self, value):
-        self.stat_memory.append(value)
-        count = len(self.stat_memory)
-        self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {count} hodnot.")
-        self.display.setText(f"DATA SET = {count} hodnot")
+    def memory_add(self):
+        try:
+            value = float(self.display.text())
+            self.stat_memory.append(value)
+            count = len(self.stat_memory)
+            self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {count} hodnot.")
+            self.display.setText(f"DATA SET = {count} hodnot")
+        except ValueError:
+            self.voice.speak("Chyba: nelze přidat neplatnou hodnotu")
 
     def memory_recall(self):
         if not self.stat_memory:
@@ -194,11 +155,7 @@ class Calculator(QWidget):
 
             elif mode == "Statistika":
                 if sender == 'M+':
-                    try:
-                        value = float(expr)
-                        self.memory_add(value)
-                    except ValueError:
-                        self.voice.speak("Chyba: nelze přidat neplatnou hodnotu")
+                    self.memory_add()
                     return
                 elif sender == 'MR':
                     self.memory_recall()
@@ -207,11 +164,11 @@ class Calculator(QWidget):
                     self.memory_clear()
                     return
 
-                if not self.stat_numbers:
+                if not self.stat_memory:
                     self.voice.speak("Nebyla vložena žádná čísla")
                     return
-                n = len(self.stat_numbers)
-                numbers = self.stat_numbers
+                n = len(self.stat_memory)
+                numbers = self.stat_memory
                 if sender == 'Průměr':
                     result = statistics.mean(numbers)
                     description = f"Průměr ze {n} hodnot je {result}"

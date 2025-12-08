@@ -31,17 +31,18 @@ class NumLineEdit(QLineEdit):
         key = event.key()
         parent = self.parent()
         if key in [Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
-                   Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9]:
-            self.insert(event.text())
-        elif key in [Qt.Key.Key_Plus, Qt.Key.Key_Minus, Qt.Key.Key_Asterisk, Qt.Key.Key_Slash]:
-            self.insert(event.text())
+                   Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9,
+                   Qt.Key.Key_Period, Qt.Key.Key_Minus]:
+            super().keyPressEvent(event)
+            # aktualizujeme last_number jen při platném čísle
+            text = self.text()
+            try:
+                parent.last_number = float(text)
+            except:
+                pass
         elif key in [Qt.Key.Key_Enter, Qt.Key.Key_Return]:
             if parent:
                 parent.on_button_click('=')
-        elif key == Qt.Key.Key_Period:
-            self.insert('.')
-        elif key == Qt.Key.Key_Backspace:
-            self.backspace()
         else:
             super().keyPressEvent(event)
 
@@ -174,10 +175,6 @@ class Calculator(QWidget):
                     return
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
-                try:
-                    self.last_number = float(self.display.text())
-                except:
-                    pass
                 return
 
             elif mode == "Statistika":

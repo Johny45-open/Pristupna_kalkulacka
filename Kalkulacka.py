@@ -30,39 +30,17 @@ class NumLineEdit(QLineEdit):
     def keyPressEvent(self, event):
         key = event.key()
         parent = self.parent()
-        # čísla z numerického bloku
-        if key in [Qt.Key.Key_0, Qt.Key.Key_Numpad0]:
-            self.insert('0')
-        elif key in [Qt.Key.Key_1, Qt.Key.Key_Numpad1]:
-            self.insert('1')
-        elif key in [Qt.Key.Key_2, Qt.Key.Key_Numpad2]:
-            self.insert('2')
-        elif key in [Qt.Key.Key_3, Qt.Key.Key_Numpad3]:
-            self.insert('3')
-        elif key in [Qt.Key.Key_4, Qt.Key.Key_Numpad4]:
-            self.insert('4')
-        elif key in [Qt.Key.Key_5, Qt.Key.Key_Numpad5]:
-            self.insert('5')
-        elif key in [Qt.Key.Key_6, Qt.Key.Key_Numpad6]:
-            self.insert('6')
-        elif key in [Qt.Key.Key_7, Qt.Key.Key_Numpad7]:
-            self.insert('7')
-        elif key in [Qt.Key.Key_8, Qt.Key.Key_Numpad8]:
-            self.insert('8')
-        elif key in [Qt.Key.Key_9, Qt.Key.Key_Numpad9]:
-            self.insert('9')
-        elif key in [Qt.Key.Key_Plus, Qt.Key.Key_NumpadPlus]:
-            self.insert('+')
-        elif key in [Qt.Key.Key_Minus, Qt.Key.Key_NumpadMinus]:
-            self.insert('-')
-        elif key in [Qt.Key.Key_Asterisk, Qt.Key.Key_NumpadMultiply]:
-            self.insert('*')
-        elif key in [Qt.Key.Key_Slash, Qt.Key.Key_NumpadDivide]:
-            self.insert('/')
-        elif key in [Qt.Key.Key_Enter, Qt.Key.Key_Return, Qt.Key.Key_NumpadEnter]:
+
+        # čísla 0-9 a operátory (včetně numerického bloku)
+        if key in [Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
+                   Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9]:
+            self.insert(event.text())
+        elif key in [Qt.Key.Key_Plus, Qt.Key.Key_Minus, Qt.Key.Key_Asterisk, Qt.Key.Key_Slash]:
+            self.insert(event.text())
+        elif key in [Qt.Key.Key_Enter, Qt.Key.Key_Return]:
             if parent:
                 parent.on_button_click('=')
-        elif key in [Qt.Key.Key_Period, Qt.Key.Key_NumpadDecimal]:
+        elif key == Qt.Key.Key_Period:
             self.insert('.')
         elif key == Qt.Key.Key_Backspace:
             self.backspace()

@@ -30,8 +30,6 @@ class NumLineEdit(QLineEdit):
     def keyPressEvent(self, event):
         key = event.key()
         parent = self.parent()
-
-        # čísla 0-9 a operátory (včetně numerického bloku)
         if key in [Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
                    Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9]:
             self.insert(event.text())
@@ -67,19 +65,20 @@ class Calculator(QWidget):
 
         grid = QGridLayout()
         buttons = [
+            # základní a vědecký
             ('7',0,0),('8',0,1),('9',0,2),('/',0,3),
             ('4',1,0),('5',1,1),('6',1,2),('*',1,3),
             ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
             ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
             ('C',4,0),('%',4,1),('√',4,2),
-            # vědecké
             ('sin',5,0),('cos',5,1),('tan',5,2),('cot',5,3),
             ('asin',6,0),('acos',6,1),('atan',6,2),('log',6,3),
             ('ln',7,0),('rad',7,1),('deg',7,2),
             # statistika
             ('avg',8,0),('med',8,1),('var',8,2),('std',8,3),
+            ('min',9,0),('max',9,1),('range',9,2),
             # převody
-            ('m↔km',9,0),('g↔kg',9,1),('l↔ml',9,2),('°C↔°F',9,3)
+            ('m↔km',10,0),('g↔kg',10,1),('l↔ml',10,2),('°C↔°F',10,3)
         ]
 
         for text, row, col in buttons:
@@ -108,19 +107,28 @@ class Calculator(QWidget):
                     self.display.setText(expr + sender)
 
             elif mode == "Statistika":
-                numbers = [float(x.strip()) for x in expr.split(',')]
+                numbers = [float(x.strip()) for x in expr.split(',') if x.strip()]
+                if not numbers:
+                    raise ValueError("Seznam je prázdný")
                 if sender == 'avg':
                     result = statistics.mean(numbers)
                 elif sender == 'med':
                     result = statistics.median(numbers)
                 elif sender == 'var':
-                    result = statistics.variance(numbers)
+                    result = statistics.variance(numbers) if len(numbers) > 1 else 0
                 elif sender == 'std':
-                    result = statistics.stdev(numbers)
+                    result = statistics.stdev(numbers) if len(numbers) > 1 else 0
+                elif sender == 'min':
+                    result = min(numbers)
+                elif sender == 'max':
+                    result = max(numbers)
+                elif sender == 'range':
+                    result = max(numbers) - min(numbers)
                 else:
                     return
-                self.display.setText(str(result))
-                self.voice.speak(f"Výsledek je {result}")
+                msg = f"Výsledek: {result} ze {len(numbers)} hodnot"
+                self.display.setText(msg)
+                self.voice.speak(msg)
 
             elif mode == "Převody":
                 val = float(expr)

@@ -1,6 +1,5 @@
 import sys, threading, math, statistics, io
-from collections import Counter
-from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel
 from PyQt6.QtCore import Qt
 from gtts import gTTS
 import pygame
@@ -46,13 +45,36 @@ class NumLineEdit(QLineEdit):
         else:
             super().keyPressEvent(event)
 
+# ------------------ DIALOG PRO ZOBRAZENÍ PAMĚTI ------------------
+class MemoryDialog(QDialog):
+    def __init__(self, values_dict, voice):
+        super().__init__()
+        self.voice = voice
+        self.setWindowTitle("DATA SET – hodnoty v paměti")
+        layout = QVBoxLayout()
+
+        if not values_dict:
+            label = QLabel("Paměť je prázdná")
+            self.voice.speak("Paměť je prázdná")
+        else:
+            lines = [f"{v} × {count}" for v, count in values_dict.items()]
+            label = QLabel('\n'.join(lines))
+            total = sum(values_dict.values())
+            self.voice.speak(f"V paměti je {total} hodnot: " + ', '.join([f"{v} krát {c}" for v,c in values_dict.items()]))
+        layout.addWidget(label)
+
+        ok_btn = QPushButton("OK")
+        ok_btn.clicked.connect(self.accept)
+        layout.addWidget(ok_btn)
+        self.setLayout(layout)
+
 # ------------------ CALCULATOR ------------------
 class Calculator(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
-        self.stat_memory = []       # paměť M+
+        self.stat_memory = {}       # hodnota: počet výskytů
         self.create_ui()
 
     def create_ui(self):
@@ -97,7 +119,7 @@ class Calculator(QWidget):
             buttons = [
                 ('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),('Směrodatná odchylka',0,3),
                 ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2),
-                ('M+',2,0),('MR',2,1),('MC',2,2)
+                ('M+',2,0),('MR',2,1),('MC',2,2),('DATA SET',2,3)
             ]
         elif mode == "Převody":
             buttons = [
@@ -114,29 +136,20 @@ class Calculator(QWidget):
     def memory_add(self):
         try:
             value = float(self.display.text())
-            self.stat_memory.append(value)  # přidání do paměti
-            count = len(self.stat_memory)   # počet položek
-            total_sum = sum(self.stat_memory)  # součet všech hodnot
-            # spočítáme, kolikrát se každé číslo opakuje
-            counter = Counter(self.stat_memory)
-            repeats = ', '.join(f"{num}×{cnt}" for num, cnt in counter.items())
-            # hlas a displej
-            self.voice.speak(f"Hodnota {value} byla přidána. Celkem je {count} hodnot, součet {total_sum}. {repeats}")
-            self.display.setText(f"DATA SET ({count} hodnot) = {repeats}, součet = {total_sum}")
+            if value in self.stat_memory:
+                self.stat_memory[value] += 1
+            else:
+                self.stat_memory[value] = 1
+
+            total_count = sum(self.stat_memory.values())
+            self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {total_count} hodnot.")
+            self.display.setText(f"DATA SET = {total_count} hodnot")
         except ValueError:
             self.voice.speak("Chyba: nelze přidat neplatnou hodnotu")
 
     def memory_recall(self):
-        if not self.stat_memory:
-            self.voice.speak("Paměť je prázdná")
-            self.display.setText("DATA SET = 0 hodnot")
-        else:
-            count = len(self.stat_memory)
-            total_sum = sum(self.stat_memory)
-            counter = Counter(self.stat_memory)
-            repeats = ', '.join(f"{num}×{cnt}" for num, cnt in counter.items())
-            self.voice.speak(f"V paměti je {count} hodnot, součet {total_sum}: {repeats}")
-            self.display.setText(f"DATA SET ({count} hodnot) = {repeats}, součet = {total_sum}")
+        dlg = MemoryDialog(self.stat_memory, self.voice)
+        dlg.exec()
 
     def memory_clear(self):
         self.stat_memory.clear()
@@ -175,8 +188,13 @@ class Calculator(QWidget):
                 if not self.stat_memory:
                     self.voice.speak("Nebyla vložena žádná čísla")
                     return
-                n = len(self.stat_memory)
-                numbers = self.stat_memory
+
+                # Vytvoření seznamu hodnot s opakováními
+                numbers = []
+                for val, count in self.stat_memory.items():
+                    numbers.extend([val]*count)
+                n = len(numbers)
+
                 if sender == 'Průměr':
                     result = statistics.mean(numbers)
                     description = f"Průměr ze {n} hodnot je {result}"
@@ -200,6 +218,7 @@ class Calculator(QWidget):
                     description = f"Rozsah ze {n} hodnot je {result}"
                 else:
                     return
+
                 self.display.setText(description)
                 self.voice.speak(description)
 
@@ -217,6 +236,9 @@ class Calculator(QWidget):
                     return
                 self.display.setText(str(result))
                 self.voice.speak(f"Převedeno: {result}")
+
+            elif sender == 'DATA SET':
+                self.memory_recall()
 
         except ZeroDivisionError:
             msg = "Chyba: Dělení nulou není povoleno."

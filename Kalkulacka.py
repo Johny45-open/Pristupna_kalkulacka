@@ -82,7 +82,8 @@ class Calculator(QWidget):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
-        self.stat_numbers = []
+        self.stat_numbers = []      # čísla z dialogu
+        self.stat_memory = []       # paměť M+
         self.create_ui()
 
     def create_ui(self):
@@ -103,7 +104,6 @@ class Calculator(QWidget):
         self.create_buttons("Základní")  # startovní režim
 
     def mode_changed(self, mode):
-        # Vyčisti grid a znovu vytvoř tlačítka podle režimu
         for i in reversed(range(self.grid.count())):
             self.grid.itemAt(i).widget().setParent(None)
         self.create_buttons(mode)
@@ -129,7 +129,8 @@ class Calculator(QWidget):
         elif mode == "Statistika":
             buttons = [
                 ('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),('Směrodatná odchylka',0,3),
-                ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2)
+                ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2),
+                ('M+',2,0),('MR',2,1),('MC',2,2)
             ]
         elif mode == "Převody":
             buttons = [
@@ -149,7 +150,29 @@ class Calculator(QWidget):
             self.stat_numbers = dialog.numbers
             self.voice.speak(f"Statistický režim připraven. Bylo vloženo {len(self.stat_numbers)} hodnot.")
         else:
-            self.mode_combo.setCurrentText("Základní")  # pokud se dialog zavře bez vložení
+            self.mode_combo.setCurrentText("Základní")
+
+    # ------------------ PAMĚŤ ------------------
+    def memory_add(self, value):
+        self.stat_memory.append(value)
+        count = len(self.stat_memory)
+        self.voice.speak(f"Hodnota {value} byla přidána. Celkem je nyní {count} hodnot.")
+        self.display.setText(f"DATA SET = {count} hodnot")
+
+    def memory_recall(self):
+        if not self.stat_memory:
+            self.voice.speak("Paměť je prázdná")
+            self.display.setText("DATA SET = 0 hodnot")
+        else:
+            count = len(self.stat_memory)
+            values = ', '.join(str(v) for v in self.stat_memory)
+            self.voice.speak(f"V paměti je {count} hodnot: {values}")
+            self.display.setText(f"DATA SET = {count} hodnot")
+
+    def memory_clear(self):
+        self.stat_memory.clear()
+        self.voice.speak("Paměť byla vymazána")
+        self.display.setText("DATA SET = 0 hodnot")
 
     # ------------------ LOGIKA ------------------
     def on_button_click(self, sender):
@@ -170,6 +193,20 @@ class Calculator(QWidget):
                 return
 
             elif mode == "Statistika":
+                if sender == 'M+':
+                    try:
+                        value = float(expr)
+                        self.memory_add(value)
+                    except ValueError:
+                        self.voice.speak("Chyba: nelze přidat neplatnou hodnotu")
+                    return
+                elif sender == 'MR':
+                    self.memory_recall()
+                    return
+                elif sender == 'MC':
+                    self.memory_clear()
+                    return
+
                 if not self.stat_numbers:
                     self.voice.speak("Nebyla vložena žádná čísla")
                     return

@@ -84,7 +84,30 @@ class MemoryDialog(QDialog):
         layout.addWidget(ok_btn)
         self.setLayout(layout)
 
-# ------------------ DIALOG PRO MINI GRAF ------------------
+# ------------------ DIALOG PRO MINI GRAF STATISTIKY ------------------
+class StatGraphDialog(QDialog):
+    def __init__(self, numbers, title="Statistika"):
+        super().__init__()
+        self.setWindowTitle(title)
+        layout = QVBoxLayout()
+        fig = Figure(figsize=(5,3))
+        self.canvas = FigureCanvas(fig)
+        ax = fig.add_subplot(111)
+
+        if numbers:
+            counts = {}
+            for num in numbers:
+                counts[num] = counts.get(num, 0) + 1
+            x = list(counts.keys())
+            y = list(counts.values())
+            ax.bar(x, y, color='skyblue')
+            ax.set_title(title)
+            ax.set_xlabel("Hodnota")
+            ax.set_ylabel("Počet výskytů")
+        layout.addWidget(self.canvas)
+        self.setLayout(layout)
+
+# ------------------ DIALOG PRO GRAF HISTORIE ------------------
 class GraphDialog(QDialog):
     def __init__(self, history):
         super().__init__()
@@ -128,7 +151,6 @@ class Calculator(QWidget):
         self.mode_combo.currentTextChanged.connect(self.mode_changed)
         layout.addWidget(self.mode_combo)
 
-        # Checkbox pro hlasové vysvětlení vzorců
         self.formula_checkbox = QCheckBox("Hlasové vysvětlení vzorců")
         self.formula_checkbox.setChecked(True)
         self.formula_checkbox.stateChanged.connect(self.toggle_formula)
@@ -138,7 +160,7 @@ class Calculator(QWidget):
         layout.addLayout(self.grid)
         self.setLayout(layout)
 
-        self.create_buttons("Základní")  # startovní režim
+        self.create_buttons("Základní")
 
     def toggle_formula(self):
         self.show_formula = self.formula_checkbox.isChecked()
@@ -337,6 +359,10 @@ class Calculator(QWidget):
                 self.voice.speak(description)
                 self.history.append((datetime.datetime.now(), result))
 
+                # zobrazíme mini-graf
+                dlg = StatGraphDialog(numbers, title=f"{sender} – Mini graf")
+                dlg.exec()
+
             elif mode == "Převody":
                 val = float(expr)
                 if sender == 'm↔km':
@@ -378,9 +404,9 @@ class Calculator(QWidget):
             expr = expr.replace('asin','math.asin').replace('acos','math.acos').replace('atan','math.atan')
             expr = expr.replace('log','math.log10').replace('ln','math.log')
             expr = expr.replace('rad','math.radians').replace('deg','math.degrees')
-        return eval(expr, {"__builtins__": {}}, {"math": math})
+        return eval(expr, {"__builtins__":None,"math":math})
 
-# ------------------ SPUŠTĚNÍ ------------------
+# ------------------ MAIN ------------------
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     calc = Calculator()

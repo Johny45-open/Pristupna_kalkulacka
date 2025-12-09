@@ -1,20 +1,24 @@
 import sys, threading, math, statistics, io
-from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel
+from PyQt6.QtWidgets import (
+    QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton,
+    QGridLayout, QComboBox, QDialog, QLabel, QCheckBox
+)
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QShortcut, QKeySequence
 from gtts import gTTS
 import pygame
 
 pygame.mixer.init()
 
-# ------------------ VOICE ------------------
+# ================== VOICE ==================
 class VoiceManager:
     def __init__(self):
         self.lock = threading.Lock()
 
     def speak(self, text):
-        threading.Thread(target=self._speak_thread, args=(text,)).start()
+        threading.Thread(target=self._thread, args=(text,), daemon=True).start()
 
-    def _speak_thread(self, text):
+    def _thread(self, text):
         with self.lock:
             tts = gTTS(text=text, lang='cs')
             fp = io.BytesIO()
@@ -25,270 +29,254 @@ class VoiceManager:
             while pygame.mixer.music.get_busy():
                 pygame.time.Clock().tick(10)
 
-# ------------------ NUMERIC BLOCK LINEEDIT ------------------
+# ================== LINEEDIT ==================
 class NumLineEdit(QLineEdit):
     def keyPressEvent(self, event):
-        key = event.key()
-        parent = self.parent()
-        if key in [Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
-                   Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9,
-                   Qt.Key.Key_Period, Qt.Key.Key_Minus]:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.parent().on_button_click('=')
+        else:
             super().keyPressEvent(event)
-            # aktualizujeme last_number jen při platném čísle
-            text = self.text()
             try:
-                parent.last_number = float(text)
+                self.parent().last_number = float(self.text())
             except:
                 pass
-        elif key in [Qt.Key.Key_Enter, Qt.Key.Key_Return]:
-            if parent:
-                parent.on_button_click('=')
-        else:
-            super().keyPressEvent(event)
 
-# ------------------ DIALOG PRO ZOBRAZENÍ PAMĚTI ------------------
-class MemoryDialog(QDialog):
-    def __init__(self, values_dict, voice):
+# ================== HELP ==================
+class HelpDialog(QDialog):
+    def __init__(self, voice):
         super().__init__()
         self.voice = voice
-        self.setWindowTitle("DATA SET – hodnoty v paměti")
-        layout = QVBoxLayout()
+        self.setWindowTitle("Nápověda kalkulačky")
 
-        if not values_dict:
-            label = QLabel("Paměť je prázdná")
-            self.voice.speak("Paměť je prázdná")
+        text = (
+            "Klávesové zkratky:\n"
+            "Enter = výsledek\n"
+            "Ctrl+M = uložit do paměti\n"
+            "Ctrl+R = vyvolat paměť\n"
+            "Ctrl+Shift+M = vymazat paměť\n"
+            "Alt+1 až Alt+4 = režimy\n"
+            "F1 = tato nápověda\n\n"
+            "Statistika:\n"
+            "Rozptyl je počítán vzorcem Sx² = 1/n * suma (xi − průměr)²"
+        )
+
+        lay = QVBoxLayout()
+        lab = QLabel(text)
+        lab.setWordWrap(True)
+        lay.addWidget(lab)
+
+        ok = QPushButton("OK")
+        ok.clicked.connect(self.accept)
+        lay.addWidget(ok)
+
+        self.setLayout(lay)
+        self.voice.speak("Otevřena nápověda kalkulačky")
+
+# ================== MEMORY DIALOG ==================
+class MemoryDialog(QDialog):
+    def __init__(self, data, voice):
+        super().__init__()
+        self.voice = voice
+        self.setWindowTitle("DATA SET")
+
+        lay = QVBoxLayout()
+
+        if not data:
+            txt = "Paměť je prázdná"
         else:
-            lines = [f"{v} × {count}" for v, count in values_dict.items()]
-            label = QLabel('\n'.join(lines))
-            total = sum(values_dict.values())
-            self.voice.speak(f"V paměti je {total} hodnot: " + ', '.join([f"{v} krát {c}" for v,c in values_dict.items()]))
-        layout.addWidget(label)
+            txt = "\n".join(f"{v} × {c}" for v, c in data.items())
 
-        ok_btn = QPushButton("OK")
-        ok_btn.clicked.connect(self.accept)
-        layout.addWidget(ok_btn)
-        self.setLayout(layout)
+        lab = QLabel(txt)
+        lay.addWidget(lab)
 
-# ------------------ CALCULATOR ------------------
+        ok = QPushButton("OK")
+        ok.clicked.connect(self.accept)
+        lay.addWidget(ok)
+
+        self.setLayout(lay)
+        self.voice.speak("Zobrazeny hodnoty v paměti")
+
+# ================== CALCULATOR ==================
 class Calculator(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
+        self.setWindowTitle("Víceúčelová přístupná kalkulačka")
+
         self.voice = VoiceManager()
-        self.stat_memory = {}       # pro statistiku: hodnota: počet
-        self.memory = {}            # globální paměť
-        self.last_number = None     # poslední validní číslo
+        self.memory = {}
+        self.stat_memory = {}
+        self.last_number = None
+        self.announce_formula = True
+
         self.create_ui()
+        self.create_shortcuts()
 
     def create_ui(self):
-        layout = QVBoxLayout()
-        self.display = NumLineEdit()
-        self.display.setPlaceholderText("Zadej číslo nebo výraz...")
-        layout.addWidget(self.display)
+        lay = QVBoxLayout()
 
-        self.mode_combo = QComboBox()
-        self.mode_combo.addItems(["Základní","Vědecký","Statistika","Převody"])
-        self.mode_combo.currentTextChanged.connect(self.mode_changed)
-        layout.addWidget(self.mode_combo)
+        self.display = NumLineEdit(self)
+        self.display.setPlaceholderText("Zadej výraz nebo číslo…")
+        lay.addWidget(self.display)
+
+        self.mode = QComboBox()
+        self.mode.addItems(["Základní", "Vědecký", "Statistika", "Převody"])
+        self.mode.currentTextChanged.connect(self.change_mode)
+        lay.addWidget(self.mode)
+
+        self.formula_check = QCheckBox("Hlášit vzorce")
+        self.formula_check.setChecked(True)
+        self.formula_check.stateChanged.connect(
+            lambda s: setattr(self, "announce_formula", bool(s))
+        )
+        lay.addWidget(self.formula_check)
 
         self.grid = QGridLayout()
-        layout.addLayout(self.grid)
-        self.setLayout(layout)
+        lay.addLayout(self.grid)
 
-        self.create_buttons("Základní")  # startovní režim
+        self.setLayout(lay)
+        self.create_buttons("Základní")
 
-    def mode_changed(self, mode):
+    # ---------- SHORTCUTS ----------
+    def create_shortcuts(self):
+        QShortcut(QKeySequence("Enter"), self, activated=lambda: self.on_button_click('='))
+        QShortcut(QKeySequence("Escape"), self, activated=self.display.clear)
+        QShortcut(QKeySequence("Ctrl+M"), self, activated=self.memory_add)
+        QShortcut(QKeySequence("Ctrl+R"), self, activated=self.memory_recall)
+        QShortcut(QKeySequence("Ctrl+Shift+M"), self, activated=self.memory_clear)
+        QShortcut(QKeySequence("F1"), self, activated=self.show_help)
+
+        for i, m in enumerate(["Základní", "Vědecký", "Statistika", "Převody"], 1):
+            QShortcut(QKeySequence(f"Alt+{i}"), self,
+                      activated=lambda x=m: self.mode.setCurrentText(x))
+
+    # ---------- UI ----------
+    def change_mode(self, mode):
         for i in reversed(range(self.grid.count())):
-            self.grid.itemAt(i).widget().setParent(None)
+            self.grid.itemAt(i).widget().deleteLater()
         self.create_buttons(mode)
 
     def create_buttons(self, mode):
-        self.buttons = []
-        if mode in ["Základní","Vědecký"]:
-            buttons = [
-                ('7',0,0),('8',0,1),('9',0,2),('/',0,3),
-                ('4',1,0),('5',1,1),('6',1,2),('*',1,3),
-                ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
-                ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
-                ('C',4,0),('%',4,1),('√',4,2),
-                ('M+',5,0),('MR',5,1),('MC',5,2)
-            ]
-            if mode == "Vědecký":
-                buttons += [
-                    ('sin',6,0),('cos',6,1),('tan',6,2),('cot',6,3),
-                    ('asin',7,0),('acos',7,1),('atan',7,2),('log',7,3),
-                    ('ln',8,0),('rad',8,1),('deg',8,2)
-                ]
+        if mode in ["Základní", "Vědecký"]:
+            btns = [('7',0,0),('8',0,1),('9',0,2),('/',0,3),
+                    ('4',1,0),('5',1,1),('6',1,2),('*',1,3),
+                    ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
+                    ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
+                    ('C',4,0),('%',4,1),('√',4,2),
+                    ('M+',5,0),('MR',5,1),('MC',5,2)]
         elif mode == "Statistika":
-            buttons = [
-                ('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),('Směrodatná odchylka',0,3),
-                ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2),
-                ('M+',2,0),('MR',2,1),('MC',2,2),('DATA SET',2,3)
-            ]
-        elif mode == "Převody":
-            buttons = [
-                ('m↔km',0,0),('g↔kg',0,1),('l↔ml',0,2),('°C↔°F',0,3)
-            ]
+            btns = [('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),
+                    ('Směrodatná odchylka',0,3),
+                    ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2),
+                    ('M+',2,0),('MR',2,1),('MC',2,2),('DATA SET',2,3)]
+        else:
+            btns = [('m↔km',0,0),('g↔kg',0,1),('l↔ml',0,2),('°C↔°F',0,3)]
 
-        for text, row, col in buttons:
-            btn = QPushButton(text)
-            btn.clicked.connect(lambda _, t=text: self.on_button_click(t))
-            self.grid.addWidget(btn, row, col)
-            self.buttons.append(btn)
+        for t,r,c in btns:
+            b = QPushButton(t)
+            b.clicked.connect(lambda _, x=t: self.on_button_click(x))
+            self.grid.addWidget(b, r, c)
 
-    # ------------------ PAMĚŤ ------------------
+    # ---------- MEMORY ----------
     def memory_add(self):
         if self.last_number is None:
-            self.voice.speak("Chyba: není žádné číslo k přidání")
+            self.voice.speak("Není žádné číslo k uložení")
             return
-        value = self.last_number
-        if value in self.memory:
-            self.memory[value] += 1
-        else:
-            self.memory[value] = 1
-        # statistická paměť dostane stejnou hodnotu
-        if value in self.stat_memory:
-            self.stat_memory[value] += 1
-        else:
-            self.stat_memory[value] = 1
-        total_count = sum(self.memory.values())
-        self.voice.speak(f"Hodnota {value} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
-        self.display.setText(f"Paměť = {total_count} hodnot")
+        self.memory[self.last_number] = self.memory.get(self.last_number, 0) + 1
+        self.stat_memory[self.last_number] = self.stat_memory.get(self.last_number, 0) + 1
+        self.voice.speak("Hodnota byla uložena do paměti")
 
     def memory_recall(self):
         if not self.memory:
             self.voice.speak("Paměť je prázdná")
-            self.display.setText("Paměť je prázdná")
             return
-        # vloží poslední číslo z paměti do display
-        last_val = list(self.memory.keys())[-1]
-        self.display.setText(str(last_val))
-        self.last_number = last_val
-        self.voice.speak(f"Paměť: {last_val}")
+        v = list(self.memory.keys())[-1]
+        self.display.setText(str(v))
+        self.last_number = v
+        self.voice.speak(f"Paměť: {v}")
 
     def memory_clear(self):
         self.memory.clear()
         self.stat_memory.clear()
-        self.voice.speak("Paměť byla vymazána")
-        self.display.setText("Paměť = 0 hodnot")
         self.last_number = None
+        self.voice.speak("Paměť vymazána")
 
-    # ------------------ LOGIKA ------------------
-    def on_button_click(self, sender):
-        expr = self.display.text()
-        mode = self.mode_combo.currentText()
+    # ---------- LOGIC ----------
+    def on_button_click(self, key):
         try:
-            if sender in ['C','='] and mode in ["Základní","Vědecký"]:
-                if sender == 'C':
-                    self.display.clear()
-                    return
-                elif sender == '=':
-                    result = self.eval_expression(expr, mode)
-                    self.display.setText(str(result))
-                    self.last_number = result
-                    self.voice.speak(f"Výsledek je {result}")
-                    return
-            if sender in ['M+','MR','MC']:
-                if sender == 'M+':
-                    self.memory_add()
-                elif sender == 'MR':
-                    self.memory_recall()
-                elif sender == 'MC':
-                    self.memory_clear()
+            txt = self.display.text()
+            mode = self.mode.currentText()
+
+            if key == 'C':
+                self.display.clear()
                 return
 
-            if mode in ["Základní","Vědecký"]:
-                self.display.setText(expr + sender)
+            if key == '=' and mode in ["Základní", "Vědecký"]:
+                res = eval(txt, {"__builtins__": {}}, {"math": math})
+                self.display.setText(str(res))
+                self.last_number = res
+                self.voice.speak(f"Výsledek je {res}")
                 return
 
-            elif mode == "Statistika":
-                if sender == 'DATA SET':
-                    dlg = MemoryDialog(self.stat_memory, self.voice)
-                    dlg.exec()
-                    return
+            if key in ['M+','MR','MC']:
+                {'M+':self.memory_add,'MR':self.memory_recall,'MC':self.memory_clear}[key]()
+                return
 
+            if mode == "Statistika":
                 if not self.stat_memory:
-                    self.voice.speak("Nebyla vložena žádná čísla")
+                    self.voice.speak("Nebyly zadány žádné hodnoty")
                     return
 
-                # seznam hodnot pro statistiku
-                numbers = []
-                for val, count in self.stat_memory.items():
-                    numbers.extend([val]*count)
-                n = len(numbers)
+                nums = []
+                for v,c in self.stat_memory.items():
+                    nums.extend([v]*c)
+                n = len(nums)
 
-                if sender == 'Průměr':
-                    result = statistics.mean(numbers)
-                    description = f"Průměr ze {n} hodnot je {result}"
-                elif sender == 'Medián':
-                    result = statistics.median(numbers)
-                    description = f"Medián ze {n} hodnot je {result}"
-                elif sender == 'Rozptyl':
-                    result = statistics.variance(numbers) if n > 1 else 0
-                    description = f"Rozptyl ze {n} hodnot je {result}"
-                elif sender == 'Směrodatná odchylka':
-                    result = statistics.stdev(numbers) if n > 1 else 0
-                    description = f"Směrodatná odchylka ze {n} hodnot je {result}"
-                elif sender == 'Minimum':
-                    result = min(numbers)
-                    description = f"Minimum ze {n} hodnot je {result}"
-                elif sender == 'Maximum':
-                    result = max(numbers)
-                    description = f"Maximum ze {n} hodnot je {result}"
-                elif sender == 'Rozsah':
-                    result = max(numbers) - min(numbers)
-                    description = f"Rozsah ze {n} hodnot je {result}"
+                if key == 'Rozptyl':
+                    mean = sum(nums)/n
+                    res = sum((x-mean)**2 for x in nums)/n
+                    msg = f"Rozptyl je {res}" if not self.announce_formula \
+                        else f"Sx na druhou = jedna lomeno {n} krát součet rozdílů od průměru na druhou. Výsledek {res}"
+                elif key == 'Průměr':
+                    res = statistics.mean(nums)
+                    msg = f"Průměr je {res}"
+                elif key == 'Medián':
+                    res = statistics.median(nums)
+                    msg = f"Medián je {res}"
+                elif key == 'Směrodatná odchylka':
+                    res = statistics.stdev(nums) if n > 1 else 0
+                    msg = f"Směrodatná odchylka je {res}"
+                elif key == 'Minimum':
+                    res = min(nums)
+                    msg = f"Minimum je {res}"
+                elif key == 'Maximum':
+                    res = max(nums)
+                    msg = f"Maximum je {res}"
+                elif key == 'Rozsah':
+                    res = max(nums) - min(nums)
+                    msg = f"Rozsah je {res}"
+                elif key == 'DATA SET':
+                    MemoryDialog(self.stat_memory, self.voice).exec()
+                    return
                 else:
                     return
 
-                self.display.setText(description)
-                self.voice.speak(description)
+                self.display.setText(msg)
+                self.voice.speak(msg)
+                return
 
-            elif mode == "Převody":
-                val = float(expr)
-                if sender == 'm↔km':
-                    result = val/1000 if val >= 1000 else val*1000
-                elif sender == 'g↔kg':
-                    result = val/1000 if val >= 1000 else val*1000
-                elif sender == 'l↔ml':
-                    result = val/1000 if val >= 1000 else val*1000
-                elif sender == '°C↔°F':
-                    result = (val-32)*5/9 if val > 100 else val*9/5 +32
-                else:
-                    return
-                self.display.setText(str(result))
-                self.voice.speak(f"Převedeno: {result}")
+            self.display.setText(txt + key)
 
         except ZeroDivisionError:
-            msg = "Chyba: Dělení nulou není povoleno."
-            self.display.setText(msg)
-            self.voice.speak(msg)
-        except ValueError as ve:
-            msg = f"Chyba: Neplatná hodnota. {ve}"
-            self.display.setText(msg)
-            self.voice.speak(msg)
-        except SyntaxError:
-            msg = "Chyba: Nesprávný zápis výrazu."
-            self.display.setText(msg)
-            self.voice.speak(msg)
-        except Exception as e:
-            msg = f"Neznámá chyba: {e}"
-            self.display.setText(msg)
-            self.voice.speak(msg)
+            self.voice.speak("Chyba: dělení nulou")
+        except:
+            self.voice.speak("Neplatný výraz")
 
-    def eval_expression(self, expr, mode):
-        expr = expr.replace('%','/100').replace('√','math.sqrt')
-        if mode == "Vědecký":
-            expr = expr.replace('sin','math.sin').replace('cos','math.cos').replace('tan','math.tan')
-            expr = expr.replace('cot','lambda x:1/math.tan(x)')
-            expr = expr.replace('asin','math.asin').replace('acos','math.acos').replace('atan','math.atan')
-            expr = expr.replace('log','math.log10').replace('ln','math.log')
-            expr = expr.replace('rad','math.radians').replace('deg','math.degrees')
-        return eval(expr, {"__builtins__": {}}, {"math": math})
+    def show_help(self):
+        HelpDialog(self.voice).exec()
 
-# ------------------ SPUŠTĚNÍ ------------------
+# ================== RUN ==================
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    calc = Calculator()
-    calc.show()
+    w = Calculator()
+    w.show()
     sys.exit(app.exec())

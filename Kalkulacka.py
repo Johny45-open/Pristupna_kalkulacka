@@ -1,12 +1,10 @@
-import sys, threading, math, statistics, io, csv, datetime
-from PyQt6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton,
-    QGridLayout, QComboBox, QDialog, QLabel, QFileDialog
-)
+import sys, threading, math, statistics, io, json, datetime
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel, QFileDialog
 from PyQt6.QtCore import Qt
 from gtts import gTTS
 import pygame
-import matplotlib.pyplot as plt
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.figure import Figure
 
 pygame.mixer.init()
 
@@ -46,6 +44,20 @@ class NumLineEdit(QLineEdit):
         elif key in [Qt.Key.Key_Enter, Qt.Key.Key_Return]:
             if parent:
                 parent.on_button_click('=')
+        elif key == Qt.Key.Key_C and event.modifiers() == Qt.KeyboardModifier.Control:
+            parent.display.clear()
+            parent.voice.speak("Displej vymazán")
+        elif key == Qt.Key.Key_M and event.modifiers() == Qt.KeyboardModifier.Control:
+            parent.memory_add()
+        elif key == Qt.Key.Key_R and event.modifiers() == Qt.KeyboardModifier.Control:
+            parent.memory_recall()
+        elif key == Qt.Key.Key_R and event.modifiers() == (Qt.KeyboardModifier.Control | Qt.KeyboardModifier.Shift):
+            parent.memory_clear()
+        elif key == Qt.Key.Key_C and event.modifiers() == (Qt.KeyboardModifier.Control | Qt.KeyboardModifier.Shift):
+            if parent.last_number is not None:
+                clipboard = QApplication.clipboard()
+                clipboard.setText(str(parent.last_number))
+                parent.voice.speak("Výsledek zkopírován do schránky")
         else:
             super().keyPressEvent(event)
 
@@ -72,71 +84,25 @@ class MemoryDialog(QDialog):
         layout.addWidget(ok_btn)
         self.setLayout(layout)
 
-# ------------------ DIALOG PRO HISTORII ------------------
-class HistoryDialog(QDialog):
-    def __init__(self, history, voice):
+# ------------------ DIALOG PRO MINI GRAF ------------------
+class GraphDialog(QDialog):
+    def __init__(self, history):
         super().__init__()
-        self.setWindowTitle("Historie výpočtů")
-        self.voice = voice
+        self.setWindowTitle("Mini graf historie")
         layout = QVBoxLayout()
-
-        if not history:
-            label = QLabel("Historie je prázdná")
-            self.voice.speak("Historie je prázdná")
-            layout.addWidget(label)
-        else:
-            lines = [f"{h[0]} | {h[1]} | {h[2]} = {h[3]}" for h in history]
-            label = QLabel('\n'.join(lines))
-            self.voice.speak(f"V historii je {len(history)} výpočtů")
-            layout.addWidget(label)
-
-            export_btn = QPushButton("Export do TXT/CSV")
-            export_btn.clicked.connect(lambda: self.export(history))
-            layout.addWidget(export_btn)
-
-            graph_btn = QPushButton("Zobraz graf")
-            graph_btn.clicked.connect(lambda: self.show_graph(history))
-            layout.addWidget(graph_btn)
-
-        ok_btn = QPushButton("OK")
-        ok_btn.clicked.connect(self.accept)
-        layout.addWidget(ok_btn)
-
+        fig = Figure(figsize=(5,3))
+        self.canvas = FigureCanvas(fig)
+        ax = fig.add_subplot(111)
+        if history:
+            times = [dt for dt, val in history]
+            values = [val for dt, val in history]
+            ax.plot(times, values, marker='o', linestyle='-')
+            ax.set_title("Historie výsledků")
+            ax.set_xlabel("Čas")
+            ax.set_ylabel("Výsledek")
+            fig.autofmt_xdate()
+        layout.addWidget(self.canvas)
         self.setLayout(layout)
-
-    def export(self, history):
-        file_path, _ = QFileDialog.getSaveFileName(self, "Uložit historii", "", "CSV Files (*.csv);;Text Files (*.txt)")
-        if file_path:
-            try:
-                if file_path.endswith('.csv'):
-                    with open(file_path, 'w', newline='', encoding='utf-8') as f:
-                        writer = csv.writer(f)
-                        writer.writerow(["Datum", "Režim", "Výraz", "Výsledek"])
-                        for h in history:
-                            writer.writerow(h)
-                else:
-                    with open(file_path, 'w', encoding='utf-8') as f:
-                        for h in history:
-                            f.write(f"{h[0]} | {h[1]} | {h[2]} = {h[3]}\n")
-                self.voice.speak("Historie byla úspěšně exportována")
-            except Exception as e:
-                self.voice.speak(f"Chyba při exportu: {e}")
-
-    def show_graph(self, history):
-        times = [datetime.datetime.strptime(h[0], "%Y-%m-%d %H:%M:%S") for h in history]
-        results = []
-        for h in history:
-            try:
-                results.append(float(h[3]))
-            except:
-                results.append(None)
-        plt.figure(figsize=(8,4))
-        plt.plot(times, results, marker='o')
-        plt.title("Graf historie výpočtů")
-        plt.xlabel("Čas")
-        plt.ylabel("Výsledek")
-        plt.grid(True)
-        plt.show()
 
 # ------------------ CALCULATOR ------------------
 class Calculator(QWidget):
@@ -146,11 +112,9 @@ class Calculator(QWidget):
         self.voice = VoiceManager()
         self.stat_memory = {}       # pro statistiku: hodnota: počet
         self.memory = {}            # globální paměť
+        self.history = []           # historie výpočtů [(datetime, value)]
         self.last_number = None     # poslední validní číslo
-        self.history = []           # historie výpočtů
-        self.show_formulas = True   # zda zobrazovat vzorce ve statistice
         self.create_ui()
-        self.create_shortcuts()
 
     def create_ui(self):
         layout = QVBoxLayout()
@@ -183,8 +147,7 @@ class Calculator(QWidget):
                 ('1',2,0),('2',2,1),('3',2,2),('-',2,3),
                 ('0',3,0),('.',3,1),('=',3,2),('+',3,3),
                 ('C',4,0),('%',4,1),('√',4,2),
-                ('M+',5,0),('MR',5,1),('MC',5,2),
-                ('Historie',5,3)
+                ('M+',5,0),('MR',5,1),('MC',5,2),('Export',5,3),('Import',5,4),('Graf',5,5)
             ]
             if mode == "Vědecký":
                 buttons += [
@@ -196,8 +159,7 @@ class Calculator(QWidget):
             buttons = [
                 ('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),('Směrodatná odchylka',0,3),
                 ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2),
-                ('M+',2,0),('MR',2,1),('MC',2,2),('DATA SET',2,3),
-                ('Vzorce ON/OFF',3,0)
+                ('M+',2,0),('MR',2,1),('MC',2,2),('DATA SET',2,3),('Graf',2,4)
             ]
         elif mode == "Převody":
             buttons = [
@@ -206,6 +168,7 @@ class Calculator(QWidget):
 
         for text, row, col in buttons:
             btn = QPushButton(text)
+            btn.setToolTip(f"Tlačítko {text}")
             btn.clicked.connect(lambda _, t=text: self.on_button_click(t))
             self.grid.addWidget(btn, row, col)
             self.buttons.append(btn)
@@ -216,8 +179,14 @@ class Calculator(QWidget):
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
         value = self.last_number
-        self.memory[value] = self.memory.get(value,0) + 1
-        self.stat_memory[value] = self.stat_memory.get(value,0) + 1
+        if value in self.memory:
+            self.memory[value] += 1
+        else:
+            self.memory[value] = 1
+        if value in self.stat_memory:
+            self.stat_memory[value] += 1
+        else:
+            self.stat_memory[value] = 1
         total_count = sum(self.memory.values())
         self.voice.speak(f"Hodnota {value} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
         self.display.setText(f"Paměť = {total_count} hodnot")
@@ -239,9 +208,36 @@ class Calculator(QWidget):
         self.display.setText("Paměť = 0 hodnot")
         self.last_number = None
 
-    # ------------------ KLÁVESOVÉ ZKRATKY ------------------
-    def create_shortcuts(self):
-        self.display.setFocus()
+    # ------------------ EXPORT / IMPORT ------------------
+    def export_memory(self):
+        filename, _ = QFileDialog.getSaveFileName(self, "Uložit paměť", "", "JSON soubory (*.json)")
+        if filename:
+            data = {
+                "memory": self.memory,
+                "stat_memory": self.stat_memory,
+                "history": [(dt.isoformat(), val) for dt, val in self.history],
+                "mode": self.mode_combo.currentText()
+            }
+            with open(filename, "w") as f:
+                json.dump(data, f)
+            self.voice.speak("Paměť a historie byla uložena")
+
+    def import_memory(self):
+        filename, _ = QFileDialog.getOpenFileName(self, "Načíst paměť", "", "JSON soubory (*.json)")
+        if filename:
+            with open(filename, "r") as f:
+                data = json.load(f)
+                self.memory = {float(k):v for k,v in data.get("memory", {}).items()}
+                self.stat_memory = {float(k):v for k,v in data.get("stat_memory", {}).items()}
+                self.history = [(datetime.datetime.fromisoformat(dt), val) for dt,val in data.get("history",[])]
+                mode = data.get("mode","Základní")
+                self.mode_combo.setCurrentText(mode)
+            self.voice.speak("Paměť a historie byla načtena")
+
+    # ------------------ GRAF ------------------
+    def show_graph(self):
+        dlg = GraphDialog(self.history)
+        dlg.exec()
 
     # ------------------ LOGIKA ------------------
     def on_button_click(self, sender):
@@ -257,8 +253,9 @@ class Calculator(QWidget):
                     self.display.setText(str(result))
                     self.last_number = result
                     self.voice.speak(f"Výsledek je {result}")
-                    self.add_history(expr, result)
+                    self.history.append((datetime.datetime.now(), result))
                     return
+
             if sender in ['M+','MR','MC']:
                 if sender == 'M+':
                     self.memory_add()
@@ -268,9 +265,14 @@ class Calculator(QWidget):
                     self.memory_clear()
                 return
 
-            if sender == 'Historie':
-                dlg = HistoryDialog(self.history, self.voice)
-                dlg.exec()
+            if sender == "Export":
+                self.export_memory()
+                return
+            elif sender == "Import":
+                self.import_memory()
+                return
+            elif sender == "Graf":
+                self.show_graph()
                 return
 
             if mode in ["Základní","Vědecký"]:
@@ -281,11 +283,6 @@ class Calculator(QWidget):
                 if sender == 'DATA SET':
                     dlg = MemoryDialog(self.stat_memory, self.voice)
                     dlg.exec()
-                    return
-                if sender == 'Vzorce ON/OFF':
-                    self.show_formulas = not self.show_formulas
-                    state = "zobrazování vzorců zapnuto" if self.show_formulas else "vypnuto"
-                    self.voice.speak(state)
                     return
 
                 if not self.stat_memory:
@@ -304,15 +301,11 @@ class Calculator(QWidget):
                     result = statistics.median(numbers)
                     description = f"Medián ze {n} hodnot je {result}"
                 elif sender == 'Rozptyl':
-                    mean_val = statistics.mean(numbers)
-                    variance = sum((x - mean_val)**2 for x in numbers)/n
-                    result = variance
-                    description = f"Rozptyl Sx² = {variance}" if self.show_formulas else f"Rozptyl ze {n} hodnot je {variance}"
+                    result = statistics.variance(numbers) if n > 1 else 0
+                    description = f"Rozptyl ze {n} hodnot je {result}"
                 elif sender == 'Směrodatná odchylka':
-                    mean_val = statistics.mean(numbers)
-                    variance = sum((x - mean_val)**2 for x in numbers)/n
-                    result = math.sqrt(variance)
-                    description = f"Směrodatná odchylka Sx = {result}" if self.show_formulas else f"Směrodatná odchylka ze {n} hodnot je {result}"
+                    result = statistics.stdev(numbers) if n > 1 else 0
+                    description = f"Směrodatná odchylka ze {n} hodnot je {result}"
                 elif sender == 'Minimum':
                     result = min(numbers)
                     description = f"Minimum ze {n} hodnot je {result}"
@@ -327,7 +320,7 @@ class Calculator(QWidget):
 
                 self.display.setText(description)
                 self.voice.speak(description)
-                self.add_history(sender, result)
+                self.history.append((datetime.datetime.now(), result))
 
             elif mode == "Převody":
                 val = float(expr)
@@ -343,7 +336,7 @@ class Calculator(QWidget):
                     return
                 self.display.setText(str(result))
                 self.voice.speak(f"Převedeno: {result}")
-                self.add_history(expr+" "+sender, result)
+                self.history.append((datetime.datetime.now(), result))
 
         except ZeroDivisionError:
             msg = "Chyba: Dělení nulou není povoleno."
@@ -371,11 +364,6 @@ class Calculator(QWidget):
             expr = expr.replace('log','math.log10').replace('ln','math.log')
             expr = expr.replace('rad','math.radians').replace('deg','math.degrees')
         return eval(expr, {"__builtins__": {}}, {"math": math})
-
-    def add_history(self, expr, result):
-        now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        mode = self.mode_combo.currentText()
-        self.history.append((now, mode, expr, result))
 
 # ------------------ SPUŠTĚNÍ ------------------
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 import sys, threading, math, statistics, io, json, datetime
-from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel, QFileDialog
+from PyQt6.QtWidgets import QApplication, QWidget, QVBoxLayout, QLineEdit, QPushButton, QGridLayout, QComboBox, QDialog, QLabel, QFileDialog, QCheckBox
 from PyQt6.QtCore import Qt
 from gtts import gTTS
 import pygame
@@ -114,6 +114,7 @@ class Calculator(QWidget):
         self.memory = {}            # globální paměť
         self.history = []           # historie výpočtů [(datetime, value)]
         self.last_number = None     # poslední validní číslo
+        self.show_formula = True    # zda hlásit vzorce
         self.create_ui()
 
     def create_ui(self):
@@ -127,11 +128,21 @@ class Calculator(QWidget):
         self.mode_combo.currentTextChanged.connect(self.mode_changed)
         layout.addWidget(self.mode_combo)
 
+        # Checkbox pro hlasové vysvětlení vzorců
+        self.formula_checkbox = QCheckBox("Hlasové vysvětlení vzorců")
+        self.formula_checkbox.setChecked(True)
+        self.formula_checkbox.stateChanged.connect(self.toggle_formula)
+        layout.addWidget(self.formula_checkbox)
+
         self.grid = QGridLayout()
         layout.addLayout(self.grid)
         self.setLayout(layout)
 
         self.create_buttons("Základní")  # startovní režim
+
+    def toggle_formula(self):
+        self.show_formula = self.formula_checkbox.isChecked()
+        self.voice.speak(f"Hlasové vysvětlení vzorců {'zapnuto' if self.show_formula else 'vypnuto'}")
 
     def mode_changed(self, mode):
         for i in reversed(range(self.grid.count())):
@@ -294,27 +305,31 @@ class Calculator(QWidget):
                     numbers.extend([val]*count)
                 n = len(numbers)
 
+                description = ""
                 if sender == 'Průměr':
                     result = statistics.mean(numbers)
-                    description = f"Průměr ze {n} hodnot je {result}"
+                    description = f"Průměr ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 elif sender == 'Medián':
                     result = statistics.median(numbers)
-                    description = f"Medián ze {n} hodnot je {result}"
+                    description = f"Medián ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 elif sender == 'Rozptyl':
-                    result = statistics.variance(numbers) if n > 1 else 0
-                    description = f"Rozptyl ze {n} hodnot je {result}"
+                    mean_val = statistics.mean(numbers)
+                    result = sum((x - mean_val)**2 for x in numbers)/n
+                    description = f"Rozptyl ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 elif sender == 'Směrodatná odchylka':
-                    result = statistics.stdev(numbers) if n > 1 else 0
-                    description = f"Směrodatná odchylka ze {n} hodnot je {result}"
+                    mean_val = statistics.mean(numbers)
+                    var = sum((x - mean_val)**2 for x in numbers)/n
+                    result = math.sqrt(var)
+                    description = f"Směrodatná odchylka ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 elif sender == 'Minimum':
                     result = min(numbers)
-                    description = f"Minimum ze {n} hodnot je {result}"
+                    description = f"Minimum ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 elif sender == 'Maximum':
                     result = max(numbers)
-                    description = f"Maximum ze {n} hodnot je {result}"
+                    description = f"Maximum ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 elif sender == 'Rozsah':
                     result = max(numbers) - min(numbers)
-                    description = f"Rozsah ze {n} hodnot je {result}"
+                    description = f"Rozsah ze {n} hodnot je {result}" if self.show_formula else f"{result}"
                 else:
                     return
 

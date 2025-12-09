@@ -321,34 +321,39 @@ class Calculator(QWidget):
                 description = ""
                 if sender == 'Průměr':
                     result = statistics.mean(numbers)
-                    description = f"Průměr ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Průměr ze {n} hodnot = {result}" if self.show_formula else f"{result}"
                 elif sender == 'Medián':
                     result = statistics.median(numbers)
-                    description = f"Medián ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Medián ze {n} hodnot = {result}" if self.show_formula else f"{result}"
                 elif sender == 'Rozptyl':
                     mean_val = statistics.mean(numbers)
                     result = sum((x - mean_val)**2 for x in numbers)/n
-                    description = f"Rozptyl ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Rozptyl ze {n} hodnot = Σ(x_i - průměr)^2/n = {result}" if self.show_formula else f"{result}"
                 elif sender == 'Směrodatná odchylka':
                     mean_val = statistics.mean(numbers)
                     var = sum((x - mean_val)**2 for x in numbers)/n
                     result = math.sqrt(var)
-                    description = f"Směrodatná odchylka ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Směrodatná odchylka = √(rozptyl) = {result}" if self.show_formula else f"{result}"
                 elif sender == 'Minimum':
                     result = min(numbers)
-                    description = f"Minimum ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Minimum ze {n} hodnot = {result}" if self.show_formula else f"{result}"
                 elif sender == 'Maximum':
                     result = max(numbers)
-                    description = f"Maximum ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Maximum ze {n} hodnot = {result}" if self.show_formula else f"{result}"
                 elif sender == 'Rozsah':
                     result = max(numbers) - min(numbers)
-                    description = f"Rozsah ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    description = f"Rozsah ze {n} hodnot = {result}" if self.show_formula else f"{result}"
                 else:
                     return
 
                 exp_value = self.check_extreme(result)
+                # připravíme text pro hlas
+                speak_text = f"{description}"
+                if exp_value:
+                    speak_text += f". Exponenciálně: {exp_value}"
+
                 self.display.setText(exp_value if exp_value else description)
-                self.voice.speak(description)
+                self.voice.speak(speak_text)
                 self.history.append((datetime.datetime.now(), result))
 
             elif mode == "Převody":
@@ -391,15 +396,13 @@ class Calculator(QWidget):
             expr = expr.replace('sin','math.sin').replace('cos','math.cos').replace('tan','math.tan')
             expr = expr.replace('cot','lambda x:1/math.tan(x)')
             expr = expr.replace('asin','math.asin').replace('acos','math.acos').replace('atan','math.atan')
-            expr = expr.replace('log','math.log10').replace('ln','math.log')
+            expr = expr.replace('log','math.log10').replace('ln','math.log').replace('exp','math.exp')
             expr = expr.replace('rad','math.radians').replace('deg','math.degrees')
-            expr = expr.replace('exp','math.exp')
         return eval(expr)
 
-# ------------------ SPUŠTĚNÍ ------------------
+# ------------------ MAIN ------------------
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     calc = Calculator()
-    calc.resize(800,600)
     calc.show()
     sys.exit(app.exec())

@@ -319,35 +319,60 @@ class Calculator(QWidget):
                 n = len(numbers)
 
                 description = ""
+                result = None
                 if sender == 'Průměr':
                     result = statistics.mean(numbers)
-                    description = f"Průměr ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    if self.show_formula:
+                        description = f"Průměr ze {n} hodnot = (Σxᵢ)/n = {result}"
+                    else:
+                        description = f"{result}"
                 elif sender == 'Medián':
                     result = statistics.median(numbers)
-                    description = f"Medián ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    if self.show_formula:
+                        description = f"Medián ze {n} hodnot = prostřední hodnota = {result}"
+                    else:
+                        description = f"{result}"
                 elif sender == 'Rozptyl':
                     mean_val = statistics.mean(numbers)
                     result = sum((x - mean_val)**2 for x in numbers)/n
-                    description = f"Rozptyl ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    if self.show_formula:
+                        description = f"Rozptyl ze {n} hodnot = Σ(xᵢ - průměr)² / n = {result}"
+                    else:
+                        description = f"{result}"
                 elif sender == 'Směrodatná odchylka':
                     mean_val = statistics.mean(numbers)
                     var = sum((x - mean_val)**2 for x in numbers)/n
                     result = math.sqrt(var)
-                    description = f"Směrodatná odchylka ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    if self.show_formula:
+                        description = f"Směrodatná odchylka = √rozptyl = √{var} = {result}"
+                    else:
+                        description = f"{result}"
                 elif sender == 'Minimum':
                     result = min(numbers)
-                    description = f"Minimum ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    if self.show_formula:
+                        description = f"Minimum ze {n} hodnot = {result}"
+                    else:
+                        description = f"{result}"
                 elif sender == 'Maximum':
                     result = max(numbers)
-                    description = f"Maximum ze {n} hodnot je {result}" if self.show_formula else f"{result}"
+                    if self.show_formula:
+                        description = f"Maximum ze {n} hodnot = {result}"
+                    else:
+                        description = f"{result}"
                 elif sender == 'Rozsah':
                     result = max(numbers) - min(numbers)
-                    description = f"Rozsah ze {n} hodnot je {result}" if self.show_formula else f"{result}"
-                elif sender == 'Vx':  # <- nový
+                    if self.show_formula:
+                        description = f"Rozsah ze {n} hodnot = maximum - minimum = {result}"
+                    else:
+                        description = f"{result}"
+                elif sender == 'Vx':  # variabilní koeficient
                     mean_val = statistics.mean(numbers)
                     std_dev = math.sqrt(sum((x - mean_val)**2 for x in numbers)/n)
                     result = (std_dev / mean_val) * 100
-                    description = f"Variabilní koeficient Vx = {result:.2f}%" if self.show_formula else f"{result:.2f}%"
+                    if self.show_formula:
+                        description = f"Variabilní koeficient Vx = (směrodatná odchylka / průměr) * 100 = {result:.2f}%"
+                    else:
+                        description = f"{result:.2f}%"
                 else:
                     return
 
@@ -385,7 +410,7 @@ class Calculator(QWidget):
             self.display.setText(msg)
             self.voice.speak(msg)
         except SyntaxError:
-            msg = "Chyba: Nesprávný zápis výrazu."
+            msg = "Chyba: Neplatný zápis výrazu."
             self.display.setText(msg)
             self.voice.speak(msg)
         except Exception as e:
@@ -394,17 +419,16 @@ class Calculator(QWidget):
             self.voice.speak(msg)
 
     def eval_expression(self, expr, mode):
-        expr = expr.replace('%','/100').replace('√','math.sqrt')
-        if mode == "Vědecký":
-            expr = expr.replace('sin','math.sin').replace('cos','math.cos').replace('tan','math.tan')
-            expr = expr.replace('cot','lambda x:1/math.tan(x)').replace('asin','math.asin')
-            expr = expr.replace('acos','math.acos').replace('atan','math.atan').replace('log','math.log10')
-            expr = expr.replace('ln','math.log').replace('rad','math.radians').replace('deg','math.degrees')
-            expr = expr.replace('exp','math.exp')
-        return eval(expr)
+        expr = expr.replace('√','math.sqrt')
+        expr = expr.replace('^','**')
+        allowed = {'math':math,'sin':math.sin,'cos':math.cos,'tan':math.tan,'cot':lambda x:1/math.tan(x),
+                   'asin':math.asin,'acos':math.acos,'atan':math.atan,'log':math.log10,'ln':math.log,
+                   'rad':math.radians,'deg':math.degrees,'exp':math.exp,'pi':math.pi,'e':math.e}
+        return eval(expr, {"__builtins__":{}}, allowed)
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     calc = Calculator()
+    calc.resize(600,400)
     calc.show()
     sys.exit(app.exec())

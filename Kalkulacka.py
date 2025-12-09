@@ -84,30 +84,7 @@ class MemoryDialog(QDialog):
         layout.addWidget(ok_btn)
         self.setLayout(layout)
 
-# ------------------ DIALOG PRO MINI GRAF STATISTIKY ------------------
-class StatGraphDialog(QDialog):
-    def __init__(self, numbers, title="Statistika"):
-        super().__init__()
-        self.setWindowTitle(title)
-        layout = QVBoxLayout()
-        fig = Figure(figsize=(5,3))
-        self.canvas = FigureCanvas(fig)
-        ax = fig.add_subplot(111)
-
-        if numbers:
-            counts = {}
-            for num in numbers:
-                counts[num] = counts.get(num, 0) + 1
-            x = list(counts.keys())
-            y = list(counts.values())
-            ax.bar(x, y, color='skyblue')
-            ax.set_title(title)
-            ax.set_xlabel("Hodnota")
-            ax.set_ylabel("Počet výskytů")
-        layout.addWidget(self.canvas)
-        self.setLayout(layout)
-
-# ------------------ DIALOG PRO GRAF HISTORIE ------------------
+# ------------------ DIALOG PRO MINI GRAF ------------------
 class GraphDialog(QDialog):
     def __init__(self, history):
         super().__init__()
@@ -151,6 +128,7 @@ class Calculator(QWidget):
         self.mode_combo.currentTextChanged.connect(self.mode_changed)
         layout.addWidget(self.mode_combo)
 
+        # Checkbox pro hlasové vysvětlení vzorců
         self.formula_checkbox = QCheckBox("Hlasové vysvětlení vzorců")
         self.formula_checkbox.setChecked(True)
         self.formula_checkbox.stateChanged.connect(self.toggle_formula)
@@ -160,7 +138,7 @@ class Calculator(QWidget):
         layout.addLayout(self.grid)
         self.setLayout(layout)
 
-        self.create_buttons("Základní")
+        self.create_buttons("Základní")  # startovní režim
 
     def toggle_formula(self):
         self.show_formula = self.formula_checkbox.isChecked()
@@ -186,7 +164,7 @@ class Calculator(QWidget):
                 buttons += [
                     ('sin',6,0),('cos',6,1),('tan',6,2),('cot',6,3),
                     ('asin',7,0),('acos',7,1),('atan',7,2),('log',7,3),
-                    ('ln',8,0),('rad',8,1),('deg',8,2)
+                    ('ln',8,0),('rad',8,1),('deg',8,2),('exp',8,3)
                 ]
         elif mode == "Statistika":
             buttons = [
@@ -205,6 +183,15 @@ class Calculator(QWidget):
             btn.clicked.connect(lambda _, t=text: self.on_button_click(t))
             self.grid.addWidget(btn, row, col)
             self.buttons.append(btn)
+
+    # ------------------ FUNKCE PRO EXTRÉMNÍ HODNOTY ------------------
+    def check_extreme(self, value):
+        abs_value = abs(value)
+        if abs_value >= 100000 or (abs_value <= 0.0001 and value != 0):
+            exp_format = f"{value:.3e}"
+            self.voice.speak(f"Pozor! Hodnota {exp_format} je extrémní")
+            return exp_format
+        return None
 
     # ------------------ PAMĚŤ ------------------
     def memory_add(self):
@@ -283,9 +270,10 @@ class Calculator(QWidget):
                     return
                 elif sender == '=':
                     result = self.eval_expression(expr, mode)
-                    self.display.setText(str(result))
+                    exp_value = self.check_extreme(result)
+                    self.display.setText(exp_value if exp_value else str(result))
                     self.last_number = result
-                    self.voice.speak(f"Výsledek je {result}")
+                    self.voice.speak(f"Výsledek je {exp_value if exp_value else result}")
                     self.history.append((datetime.datetime.now(), result))
                     return
 
@@ -309,7 +297,10 @@ class Calculator(QWidget):
                 return
 
             if mode in ["Základní","Vědecký"]:
-                self.display.setText(expr + sender)
+                if sender == 'exp':  # exponenciální zápis
+                    self.display.setText(expr + "*10**")
+                else:
+                    self.display.setText(expr + sender)
                 return
 
             elif mode == "Statistika":
@@ -355,13 +346,10 @@ class Calculator(QWidget):
                 else:
                     return
 
-                self.display.setText(description)
+                exp_value = self.check_extreme(result)
+                self.display.setText(exp_value if exp_value else description)
                 self.voice.speak(description)
                 self.history.append((datetime.datetime.now(), result))
-
-                # zobrazíme mini-graf
-                dlg = StatGraphDialog(numbers, title=f"{sender} – Mini graf")
-                dlg.exec()
 
             elif mode == "Převody":
                 val = float(expr)
@@ -375,7 +363,8 @@ class Calculator(QWidget):
                     result = (val-32)*5/9 if val > 100 else val*9/5 +32
                 else:
                     return
-                self.display.setText(str(result))
+                exp_value = self.check_extreme(result)
+                self.display.setText(exp_value if exp_value else str(result))
                 self.voice.speak(f"Převedeno: {result}")
                 self.history.append((datetime.datetime.now(), result))
 
@@ -404,11 +393,13 @@ class Calculator(QWidget):
             expr = expr.replace('asin','math.asin').replace('acos','math.acos').replace('atan','math.atan')
             expr = expr.replace('log','math.log10').replace('ln','math.log')
             expr = expr.replace('rad','math.radians').replace('deg','math.degrees')
-        return eval(expr, {"__builtins__":None,"math":math})
+            expr = expr.replace('exp','math.exp')
+        return eval(expr)
 
-# ------------------ MAIN ------------------
+# ------------------ SPUŠTĚNÍ ------------------
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     calc = Calculator()
+    calc.resize(800,600)
     calc.show()
     sys.exit(app.exec())

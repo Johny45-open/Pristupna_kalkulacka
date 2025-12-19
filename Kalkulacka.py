@@ -56,6 +56,7 @@ class NumLineEdit(QLineEdit):
             parent.voice.speak("Displej vymazán")
             parent.update_last_number()
         elif key == Qt.Key.Key_M and event.modifiers() == Qt.KeyboardModifier.Control:
+            parent.update_last_number()
             parent.memory_add()
         elif key == Qt.Key.Key_R and event.modifiers() == Qt.KeyboardModifier.Control:
             parent.memory_recall()
@@ -213,34 +214,20 @@ class Calculator(QWidget):
             self.buttons.append(btn)
 
     # ------------------ PAMĚŤ ------------------
-    def memory_add_stat(self):
+    def memory_add(self):
+        self.update_last_number()
         if self.last_number is None:
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
 
         val = self.last_number
-        self.stat_memory[val] = self.stat_memory.get(val, 0) + 1
         self.memory[val] = self.memory.get(val, 0) + 1
+        self.stat_memory[val] = self.stat_memory.get(val, 0) + 1
         self.memory_panel.update_memory(self.memory)
 
+        formatted_value = format_czech_number(val)
         total_count = sum(self.memory.values())
-        self.voice.speak(f"Hodnota {format_czech_number(val)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
-
-    def memory_add(self):
-        if self.mode_combo.currentText() == "Statistika":
-            self.memory_add_stat()
-            return
-        # standardní režim
-        text = self.display.text().replace(',', '.')
-        try:
-            value = float(text)
-        except:
-            self.voice.speak("Chyba: není žádné číslo k přidání")
-            return
-        self.memory[value] = self.memory.get(value, 0) + 1
-        self.memory_panel.update_memory(self.memory)
-        total_count = sum(self.memory.values())
-        self.voice.speak(f"Hodnota {format_czech_number(value)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
+        self.voice.speak(f"Hodnota {formatted_value} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
 
     def memory_recall(self):
         if not self.memory:
@@ -293,6 +280,10 @@ class Calculator(QWidget):
         mode = self.mode_combo.currentText()
         try:
             if mode == "Statistika":
+                if sender == "M+":
+                    self.memory_add()
+                    return
+
                 if sender != "DATA SET" and len(self.stat_memory) == 0:
                     self.voice.speak("Paměť je prázdná")
                     return
@@ -320,9 +311,6 @@ class Calculator(QWidget):
                 elif sender == "Graf":
                     self.show_graph()
                     return
-                elif sender == "M+":
-                    self.memory_add_stat()
-                    return
                 else: return
 
                 self.display.setText(format_czech_number(result))
@@ -331,6 +319,7 @@ class Calculator(QWidget):
                 self.voice.speak(f"{sender} = {format_czech_number(result)}")
                 return
 
+            # Základní a vědecký režim
             if sender in ['C','='] and mode in ["Základní","Vědecký"]:
                 if sender == 'C':
                     self.display.clear()
@@ -343,6 +332,7 @@ class Calculator(QWidget):
                     self.history.append((datetime.datetime.now(), result))
                     return
 
+            # Paměť
             if sender in ['M+','MR','MC']:
                 if sender == 'M+': self.memory_add()
                 elif sender == 'MR': self.memory_recall()
@@ -351,6 +341,7 @@ class Calculator(QWidget):
 
             if sender == "Graf": self.show_graph(); return
 
+            # Základní a vědecký režim zadávání
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
                 self.update_last_number()

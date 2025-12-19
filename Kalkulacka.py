@@ -277,7 +277,11 @@ class Calculator(QWidget):
         try:
             # ---------------- STATISTIKA ----------------
             if mode == "Statistika":
-                data = list(self.memory.keys())
+                # seznam podle četnosti
+                data = []
+                for val, count in self.memory.items():
+                    data.extend([val]*count)
+
                 if not data and sender != "DATA SET":
                     self.voice.speak("Paměť je prázdná")
                     self.display.setText("Paměť je prázdná")
@@ -292,7 +296,7 @@ class Calculator(QWidget):
                 elif sender == "Rozsah": result = max(data) - min(data)
                 elif sender == "Vx": result = statistics.variance(data) if len(data) > 1 else 0
                 elif sender == "DATA SET":
-                    text = ', '.join([f"{format_czech_number(k)} krát {v}" for k,v in self.memory.items()])
+                    text = ', '.join([f"{format_czech_number(k)} × {v}" for k,v in self.memory.items()])
                     self.voice.speak(f"Čísla v paměti: {text}" if text else "Paměť je prázdná")
                     return
                 elif sender == "Graf":

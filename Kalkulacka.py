@@ -53,13 +53,17 @@ class NumLineEdit(QLineEdit):
                 parent.on_button_click('=')
         elif key == Qt.Key.Key_C and event.modifiers() == Qt.KeyboardModifier.Control:
             parent.display.clear()
-            parent.voice.speak("Displej vymazán")
             parent.update_last_number()
+            parent.display.setFocus()
+            parent.voice.speak("Displej vymazán")
         elif key == Qt.Key.Key_M and event.modifiers() == Qt.KeyboardModifier.Control:
             parent.update_last_number()
             parent.memory_add()
         elif key == Qt.Key.Key_R and event.modifiers() == Qt.KeyboardModifier.Control:
-            parent.memory_recall()
+            if not parent.memory:
+                parent.voice.speak("Paměť je prázdná")
+            else:
+                parent.memory_recall()
         elif key == Qt.Key.Key_R and event.modifiers() == (Qt.KeyboardModifier.Control | Qt.KeyboardModifier.Shift):
             parent.memory_clear()
         elif key == Qt.Key.Key_C and event.modifiers() == (Qt.KeyboardModifier.Control | Qt.KeyboardModifier.Shift):
@@ -279,23 +283,27 @@ class Calculator(QWidget):
         expr = self.display.text()
         mode = self.mode_combo.currentText()
         try:
+            # Paměť
+            if sender in ['M+','MR','MC']:
+                if sender == 'M+': self.memory_add()
+                elif sender == 'MR': self.memory_recall()
+                elif sender == 'MC': self.memory_clear()
+                return
+
+            # Statistika
             if mode == "Statistika":
                 if sender == "M+":
                     self.memory_add()
                     return
-
                 if sender != "DATA SET" and len(self.stat_memory) == 0:
                     self.voice.speak("Paměť je prázdná")
                     return
-
                 data = []
                 for val, count in self.stat_memory.items():
                     data.extend([val]*count)
-
                 if not data:
                     self.voice.speak("Paměť je prázdná")
                     return
-
                 if sender == "Průměr": result = statistics.mean(data)
                 elif sender == "Medián": result = statistics.median(data)
                 elif sender == "Rozptyl": result = statistics.variance(data) if len(data) > 1 else 0
@@ -312,7 +320,6 @@ class Calculator(QWidget):
                     self.show_graph()
                     return
                 else: return
-
                 self.display.setText(format_czech_number(result))
                 self.update_last_number()
                 self.history.append((datetime.datetime.now(), result))
@@ -331,13 +338,6 @@ class Calculator(QWidget):
                     self.update_last_number()
                     self.history.append((datetime.datetime.now(), result))
                     return
-
-            # Paměť
-            if sender in ['M+','MR','MC']:
-                if sender == 'M+': self.memory_add()
-                elif sender == 'MR': self.memory_recall()
-                elif sender == 'MC': self.memory_clear()
-                return
 
             if sender == "Graf": self.show_graph(); return
 

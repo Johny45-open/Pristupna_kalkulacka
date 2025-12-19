@@ -35,9 +35,13 @@ class VoiceManager:
 
 # ------------------ NUMERIC BLOCK LINEEDIT ------------------
 class NumLineEdit(QLineEdit):
+    def __init__(self, calculator):
+        super().__init__()
+        self.calculator = calculator  # odkaz na Calculator
+
     def keyPressEvent(self, event):
         key = event.key()
-        parent = self.parent()
+        parent = self.calculator  # vždy správný odkaz
         if key in [Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
                    Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9,
                    Qt.Key.Key_Period, Qt.Key.Key_Minus, Qt.Key.Key_Comma]:
@@ -139,7 +143,7 @@ class Calculator(QWidget):
         main_layout = QHBoxLayout()
         display_layout = QVBoxLayout()
 
-        self.display = NumLineEdit()
+        self.display = NumLineEdit(self)  # tady je oprava
         self.display.setPlaceholderText("Zadej číslo nebo výraz...")
         display_layout.addWidget(self.display)
 

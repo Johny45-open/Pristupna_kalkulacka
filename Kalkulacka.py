@@ -42,17 +42,15 @@ class NumLineEdit(QLineEdit):
                    Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9,
                    Qt.Key.Key_Period, Qt.Key.Key_Minus, Qt.Key.Key_Comma]:
             super().keyPressEvent(event)
-            text = self.text()
-            try:
-                parent.last_number = float(text.replace(',', '.'))
-            except:
-                pass
+            if parent:
+                parent.update_last_number()
         elif key in [Qt.Key.Key_Enter, Qt.Key.Key_Return]:
             if parent:
                 parent.on_button_click('=')
         elif key == Qt.Key.Key_C and event.modifiers() == Qt.KeyboardModifier.Control:
             parent.display.clear()
             parent.voice.speak("Displej vymazán")
+            parent.update_last_number()
         elif key == Qt.Key.Key_M and event.modifiers() == Qt.KeyboardModifier.Control:
             parent.memory_add()
         elif key == Qt.Key.Key_R and event.modifiers() == Qt.KeyboardModifier.Control:
@@ -92,7 +90,7 @@ class MemoryPanel(QListWidget):
             if item and self.parent():
                 text = item.text().split(' × ')[0]
                 self.parent().display.setText(text)
-                self.parent().last_number = float(text.replace(',', '.'))
+                self.parent().update_last_number()
                 self.voice.speak(f"Vybraná hodnota {text} vložena")
         else:
             super().keyPressEvent(event)
@@ -130,6 +128,15 @@ class Calculator(QWidget):
         self.show_formula = True    
         self.create_ui()
 
+    # ------------------ UPDATE LAST NUMBER ------------------
+    def update_last_number(self):
+        text = self.display.text()
+        try:
+            self.last_number = float(text.replace(',', '.'))
+        except:
+            self.last_number = None
+
+    # ------------------ UI ------------------
     def create_ui(self):
         main_layout = QHBoxLayout()
         display_layout = QVBoxLayout()
@@ -205,6 +212,7 @@ class Calculator(QWidget):
 
     # ------------------ PAMĚŤ ------------------
     def memory_add(self):
+        self.update_last_number()
         if self.last_number is None:
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
@@ -219,10 +227,11 @@ class Calculator(QWidget):
     def memory_recall(self):
         if not self.memory:
             self.display.setText("Paměť je prázdná")
+            self.last_number = None
             return
         last_val = list(self.memory.keys())[-1]
         self.display.setText(format_czech_number(last_val))
-        self.last_number = last_val
+        self.update_last_number()
 
     def memory_clear(self):
         self.memory.clear()
@@ -269,27 +278,19 @@ class Calculator(QWidget):
             # ---------------- STATISTIKA ----------------
             if mode == "Statistika":
                 data = list(self.memory.keys())
-                if not data:
+                if not data and sender != "DATA SET":
                     self.voice.speak("Paměť je prázdná")
                     self.display.setText("Paměť je prázdná")
                     return
 
-                if sender == "Průměr":
-                    result = statistics.mean(data)
-                elif sender == "Medián":
-                    result = statistics.median(data)
-                elif sender == "Rozptyl":
-                    result = statistics.variance(data) if len(data) > 1 else 0
-                elif sender == "Směrodatná odchylka":
-                    result = statistics.stdev(data) if len(data) > 1 else 0
-                elif sender == "Minimum":
-                    result = min(data)
-                elif sender == "Maximum":
-                    result = max(data)
-                elif sender == "Rozsah":
-                    result = max(data) - min(data)
-                elif sender == "Vx":
-                    result = statistics.variance(data) if len(data) > 1 else 0
+                if sender == "Průměr": result = statistics.mean(data)
+                elif sender == "Medián": result = statistics.median(data)
+                elif sender == "Rozptyl": result = statistics.variance(data) if len(data) > 1 else 0
+                elif sender == "Směrodatná odchylka": result = statistics.stdev(data) if len(data) > 1 else 0
+                elif sender == "Minimum": result = min(data)
+                elif sender == "Maximum": result = max(data)
+                elif sender == "Rozsah": result = max(data) - min(data)
+                elif sender == "Vx": result = statistics.variance(data) if len(data) > 1 else 0
                 elif sender == "DATA SET":
                     text = ', '.join([f"{format_czech_number(k)} krát {v}" for k,v in self.memory.items()])
                     self.voice.speak(f"Čísla v paměti: {text}" if text else "Paměť je prázdná")
@@ -297,11 +298,10 @@ class Calculator(QWidget):
                 elif sender == "Graf":
                     self.show_graph()
                     return
-                else:
-                    return
+                else: return
 
                 self.display.setText(format_czech_number(result))
-                self.last_number = result
+                self.update_last_number()
                 self.history.append((datetime.datetime.now(), result))
                 self.voice.speak(f"{sender} = {format_czech_number(result)}")
                 return
@@ -310,11 +310,12 @@ class Calculator(QWidget):
             if sender in ['C','='] and mode in ["Základní","Vědecký"]:
                 if sender == 'C':
                     self.display.clear()
+                    self.update_last_number()
                     return
                 elif sender == '=':
                     result = self.eval_expression(expr, mode)
                     self.display.setText(format_czech_number(result))
-                    self.last_number = result
+                    self.update_last_number()
                     self.history.append((datetime.datetime.now(), result))
                     return
 
@@ -329,6 +330,7 @@ class Calculator(QWidget):
             # Základní / vědecké tlačítko
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
+                self.update_last_number()
                 return
 
         except Exception as e:

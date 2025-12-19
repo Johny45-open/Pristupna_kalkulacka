@@ -121,14 +121,13 @@ class Calculator(QWidget):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
-        self.memory = {}         # paměť pro M+/MR/MC
-        self.stat_memory = {}    # paměť pro statistiku
-        self.history = []        # historie výsledků
+        self.memory = {}
+        self.stat_memory = {}
+        self.history = []
         self.last_number = None
         self.show_formula = True
         self.create_ui()
 
-    # ------------------ UPDATE LAST NUMBER ------------------
     def update_last_number(self):
         text = self.display.text()
         try:
@@ -136,7 +135,6 @@ class Calculator(QWidget):
         except:
             self.last_number = None
 
-    # ------------------ UI ------------------
     def create_ui(self):
         main_layout = QHBoxLayout()
         display_layout = QVBoxLayout()
@@ -212,26 +210,20 @@ class Calculator(QWidget):
 
     # ------------------ PAMĚŤ ------------------
     def memory_add(self):
-        # zkusíme převést číslo přímo z displeje
         try:
             value = float(self.display.text().replace(',', '.'))
         except:
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
 
-        # uložíme do paměti a do statistiky
         self.memory[value] = self.memory.get(value, 0) + 1
         self.stat_memory[value] = self.stat_memory.get(value, 0) + 1
-
-        total_count = sum(self.memory.values())
-        self.display.setText(f"Paměť = {total_count} hodnot")
         self.memory_panel.update_memory(self.memory)
+        total_count = sum(self.memory.values())
         self.voice.speak(f"Hodnota {format_czech_number(value)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
 
     def memory_recall(self):
         if not self.memory:
-            self.display.setText("Paměť je prázdná")
-            self.last_number = None
             self.voice.speak("Paměť je prázdná")
             return
 
@@ -243,8 +235,6 @@ class Calculator(QWidget):
     def memory_clear(self):
         self.memory.clear()
         self.stat_memory.clear()
-        self.display.setText("Paměť vymazána")
-        self.last_number = None
         self.memory_panel.update_memory(self.memory)
         self.voice.speak("Paměť byla vymazána")
 
@@ -283,10 +273,8 @@ class Calculator(QWidget):
         expr = self.display.text()
         mode = self.mode_combo.currentText()
         try:
-            # ---------------- STATISTIKA ----------------
             if mode == "Statistika":
                 if sender != "DATA SET" and not self.stat_memory:
-                    self.display.setText("Paměť je prázdná")
                     self.voice.speak("Paměť je prázdná")
                     return
 
@@ -317,7 +305,6 @@ class Calculator(QWidget):
                 self.voice.speak(f"{sender} = {format_czech_number(result)}")
                 return
 
-            # ---------------- ZÁKLADNÍ / VĚDECKÝ ----------------
             if sender in ['C','='] and mode in ["Základní","Vědecký"]:
                 if sender == 'C':
                     self.display.clear()
@@ -338,7 +325,6 @@ class Calculator(QWidget):
 
             if sender == "Graf": self.show_graph(); return
 
-            # Základní / vědecké tlačítko
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
                 self.update_last_number()
@@ -347,7 +333,6 @@ class Calculator(QWidget):
         except Exception as e:
             self.voice.speak(f"Chyba: {e}")
 
-    # ------------------ VĚDECKÉ FUNKCE ------------------
     def eval_expression(self, expr, mode):
         try:
             allowed_names = {"sin": math.sin, "cos": math.cos, "tan": math.tan, "cot": lambda x: 1/math.tan(x),

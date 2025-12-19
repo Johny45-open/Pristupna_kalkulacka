@@ -121,11 +121,11 @@ class Calculator(QWidget):
         super().__init__()
         self.setWindowTitle("Víceúčelová Přístupná Kalkulačka")
         self.voice = VoiceManager()
-        self.stat_memory = {}       
-        self.memory = {}            
-        self.history = []           
-        self.last_number = None     
-        self.show_formula = True    
+        self.memory = {}         # paměť pro M+/MR/MC
+        self.stat_memory = {}    # paměť pro statistiku
+        self.history = []        # historie výsledků
+        self.last_number = None
+        self.show_formula = True
         self.create_ui()
 
     # ------------------ UPDATE LAST NUMBER ------------------
@@ -212,37 +212,41 @@ class Calculator(QWidget):
 
     # ------------------ PAMĚŤ ------------------
     def memory_add(self):
-        self.update_last_number()
-        if self.last_number is None:
+        # zkusíme převést číslo přímo z displeje
+        try:
+            value = float(self.display.text().replace(',', '.'))
+        except:
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
-        value = float(self.last_number)  # vždy float
+
+        # uložíme do paměti a do statistiky
         self.memory[value] = self.memory.get(value, 0) + 1
         self.stat_memory[value] = self.stat_memory.get(value, 0) + 1
+
         total_count = sum(self.memory.values())
         self.display.setText(f"Paměť = {total_count} hodnot")
         self.memory_panel.update_memory(self.memory)
         self.voice.speak(f"Hodnota {format_czech_number(value)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
 
-        # Pokud jsme v režimu Statistika, rovnou aktualizujeme data
-        if self.mode_combo.currentText() == "Statistika":
-            self.on_button_click("DATA SET")
-
     def memory_recall(self):
         if not self.memory:
             self.display.setText("Paměť je prázdná")
             self.last_number = None
+            self.voice.speak("Paměť je prázdná")
             return
+
         last_val = list(self.memory.keys())[-1]
         self.display.setText(format_czech_number(last_val))
         self.update_last_number()
+        self.voice.speak(f"Vybraná hodnota {format_czech_number(last_val)} vložena")
 
     def memory_clear(self):
         self.memory.clear()
         self.stat_memory.clear()
-        self.display.setText("Paměť = 0 hodnot")
+        self.display.setText("Paměť vymazána")
         self.last_number = None
         self.memory_panel.update_memory(self.memory)
+        self.voice.speak("Paměť byla vymazána")
 
     # ------------------ EXPORT / IMPORT ------------------
     def export_memory(self):
@@ -281,14 +285,14 @@ class Calculator(QWidget):
         try:
             # ---------------- STATISTIKA ----------------
             if mode == "Statistika":
-                data = []
-                for val, count in self.memory.items():
-                    data.extend([val]*count)
-
-                if not data and sender != "DATA SET":
-                    self.voice.speak("Paměť je prázdná")
+                if sender != "DATA SET" and not self.stat_memory:
                     self.display.setText("Paměť je prázdná")
+                    self.voice.speak("Paměť je prázdná")
                     return
+
+                data = []
+                for val, count in self.stat_memory.items():
+                    data.extend([val]*count)
 
                 if sender == "Průměr": result = statistics.mean(data)
                 elif sender == "Medián": result = statistics.median(data)
@@ -299,7 +303,7 @@ class Calculator(QWidget):
                 elif sender == "Rozsah": result = max(data) - min(data)
                 elif sender == "Vx": result = statistics.variance(data) if len(data) > 1 else 0
                 elif sender == "DATA SET":
-                    text = ', '.join([f"{format_czech_number(k)} × {v}" for k,v in self.memory.items()])
+                    text = ', '.join([f"{format_czech_number(k)} × {v}" for k,v in self.stat_memory.items()])
                     self.voice.speak(f"Čísla v paměti: {text}" if text else "Paměť je prázdná")
                     return
                 elif sender == "Graf":

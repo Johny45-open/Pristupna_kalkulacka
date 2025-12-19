@@ -37,11 +37,11 @@ class VoiceManager:
 class NumLineEdit(QLineEdit):
     def __init__(self, calculator):
         super().__init__()
-        self.calculator = calculator  # odkaz na Calculator
+        self.calculator = calculator
 
     def keyPressEvent(self, event):
         key = event.key()
-        parent = self.calculator  # vždy správný odkaz
+        parent = self.calculator
         if key in [Qt.Key.Key_0, Qt.Key.Key_1, Qt.Key.Key_2, Qt.Key.Key_3, Qt.Key.Key_4,
                    Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8, Qt.Key.Key_9,
                    Qt.Key.Key_Period, Qt.Key.Key_Minus, Qt.Key.Key_Comma]:
@@ -143,7 +143,7 @@ class Calculator(QWidget):
         main_layout = QHBoxLayout()
         display_layout = QVBoxLayout()
 
-        self.display = NumLineEdit(self)  # tady je oprava
+        self.display = NumLineEdit(self)
         self.display.setPlaceholderText("Zadej číslo nebo výraz...")
         display_layout.addWidget(self.display)
 
@@ -278,13 +278,17 @@ class Calculator(QWidget):
         mode = self.mode_combo.currentText()
         try:
             if mode == "Statistika":
-                if sender != "DATA SET" and not self.stat_memory:
+                if sender != "DATA SET" and len(self.stat_memory) == 0:
                     self.voice.speak("Paměť je prázdná")
                     return
 
                 data = []
                 for val, count in self.stat_memory.items():
                     data.extend([val]*count)
+
+                if not data:
+                    self.voice.speak("Paměť je prázdná")
+                    return
 
                 if sender == "Průměr": result = statistics.mean(data)
                 elif sender == "Medián": result = statistics.median(data)

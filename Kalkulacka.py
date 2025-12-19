@@ -297,7 +297,7 @@ class Calculator(QWidget):
                 return
 
             if mode in ["Základní","Vědecký"]:
-                if sender == 'exp':
+                if sender == 'exp':  # exponenciální zápis
                     self.display.setText(expr + "*10**")
                 else:
                     self.display.setText(expr + sender)
@@ -334,7 +334,7 @@ class Calculator(QWidget):
                         description = f"{result}"
                 elif sender == 'Rozptyl':
                     mean_val = statistics.mean(numbers)
-                    result = sum((x - mean_val)**2 for x in numbers)/n  # <- tady 1/n
+                    result = sum((x - mean_val)**2 for x in numbers)/n  # <- 1/n
                     if self.show_formula:
                         description = f"Rozptyl ze {n} hodnot = 1/n * Σ(xᵢ - průměr)² = {result}"
                     else:
@@ -408,4 +408,27 @@ class Calculator(QWidget):
         except ValueError as ve:
             msg = f"Chyba: Neplatná hodnota. {ve}"
             self.display.setText(msg)
-            self.voice.speak(msg
+            self.voice.speak(msg)
+        except Exception as e:
+            msg = f"Chyba: {e}"
+            self.display.setText(msg)
+            self.voice.speak(msg)
+
+    # ------------------ VĚDECKÉ FUNKCE ------------------
+    def eval_expression(self, expr, mode):
+        try:
+            # základní a vědecké výpočty
+            allowed_names = {"sin": math.sin, "cos": math.cos, "tan": math.tan, "cot": lambda x: 1/math.tan(x),
+                             "asin": math.asin, "acos": math.acos, "atan": math.atan,
+                             "log": math.log10, "ln": math.log, "exp": math.exp,
+                             "sqrt": math.sqrt, "pow": pow, "pi": math.pi, "e": math.e}
+            return eval(expr, {"__builtins__":None}, allowed_names)
+        except Exception as e:
+            self.voice.speak(f"Chyba výpočtu: {e}")
+            return 0
+
+# ------------------ RUN ------------------
+app = QApplication(sys.argv)
+calc = Calculator()
+calc.show()
+sys.exit(app.exec())

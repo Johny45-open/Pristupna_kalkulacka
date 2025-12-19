@@ -280,6 +280,12 @@ class Calculator(QWidget):
         mode = self.mode_combo.currentText()
         try:
             if mode == "Statistika":
+                # Přidej aktuální číslo z displeje do paměti
+                if self.last_number is not None:
+                    self.stat_memory[self.last_number] = self.stat_memory.get(self.last_number, 0) + 1
+                    self.memory[self.last_number] = self.memory.get(self.last_number, 0) + 1
+                    self.memory_panel.update_memory(self.memory)
+
                 if sender != "DATA SET" and len(self.stat_memory) == 0:
                     self.voice.speak("Paměť je prázdná")
                     return
@@ -315,6 +321,7 @@ class Calculator(QWidget):
                 self.voice.speak(f"{sender} = {format_czech_number(result)}")
                 return
 
+            # Základní a vědecký režim
             if sender in ['C','='] and mode in ["Základní","Vědecký"]:
                 if sender == 'C':
                     self.display.clear()
@@ -327,6 +334,7 @@ class Calculator(QWidget):
                     self.history.append((datetime.datetime.now(), result))
                     return
 
+            # Paměť
             if sender in ['M+','MR','MC']:
                 if sender == 'M+': self.memory_add()
                 elif sender == 'MR': self.memory_recall()
@@ -335,6 +343,7 @@ class Calculator(QWidget):
 
             if sender == "Graf": self.show_graph(); return
 
+            # Základní a vědecký režim zadávání
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
                 self.update_last_number()

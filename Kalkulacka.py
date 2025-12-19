@@ -42,7 +42,7 @@ class NumLineEdit(QLineEdit):
         ]:
             super().keyPressEvent(event)
 
-        elif key in [Qt.Key.Key_Comma, Qt.Key.Key_Period, Qt.Key.KeypadDecimal]:
+        elif key in [Qt.Key.Key_Comma, Qt.Key.Key_Period]:
             self.insert(parent.decimal_char)
 
         elif key in [

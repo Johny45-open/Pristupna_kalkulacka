@@ -214,6 +214,8 @@ class Calculator(QWidget):
         total_count = sum(self.memory.values())
         self.display.setText(f"Paměť = {total_count} hodnot")
         self.memory_panel.update_memory(self.memory)
+        # Hlasová hláška
+        self.voice.speak(f"Hodnota {format_czech_number(value)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
 
     def memory_recall(self):
         if not self.memory:
@@ -285,7 +287,7 @@ class Calculator(QWidget):
             if sender == "Graf": self.show_graph(); return
             if sender == "DATA SET":
                 if self.memory:
-                    text = ', '.join([format_czech_number(k) for k in self.memory.keys()])
+                    text = ', '.join([f"{format_czech_number(k)} krát {v}" for k,v in self.memory.items()])
                     self.voice.speak(f"Čísla v paměti: {text}")
                 else:
                     self.voice.speak("Paměť je prázdná")

@@ -216,13 +216,17 @@ class Calculator(QWidget):
         if self.last_number is None:
             self.voice.speak("Chyba: není žádné číslo k přidání")
             return
-        value = self.last_number
-        self.memory[value] = self.memory.get(value,0) + 1
-        self.stat_memory[value] = self.stat_memory.get(value,0) + 1
+        value = float(self.last_number)  # vždy float
+        self.memory[value] = self.memory.get(value, 0) + 1
+        self.stat_memory[value] = self.stat_memory.get(value, 0) + 1
         total_count = sum(self.memory.values())
         self.display.setText(f"Paměť = {total_count} hodnot")
         self.memory_panel.update_memory(self.memory)
         self.voice.speak(f"Hodnota {format_czech_number(value)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
+
+        # Pokud jsme v režimu Statistika, rovnou aktualizujeme data
+        if self.mode_combo.currentText() == "Statistika":
+            self.on_button_click("DATA SET")
 
     def memory_recall(self):
         if not self.memory:
@@ -277,7 +281,6 @@ class Calculator(QWidget):
         try:
             # ---------------- STATISTIKA ----------------
             if mode == "Statistika":
-                # seznam podle četnosti
                 data = []
                 for val, count in self.memory.items():
                     data.extend([val]*count)

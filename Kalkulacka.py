@@ -189,7 +189,7 @@ class Calculator(QWidget):
                 ('Průměr',0,0),('Medián',0,1),('Rozptyl',0,2),('Směrodatná odchylka',0,3),
                 ('Minimum',1,0),('Maximum',1,1),('Rozsah',1,2),('Vx',1,3),
                 ('M+',2,0),('MR',2,1),('MC',2,2),('Graf',2,4),
-                ('DATA SET',3,0)  # ← tlačítko DATA SET
+                ('DATA SET',3,0)
             ]
         elif mode == "Převody":
             buttons = [
@@ -214,7 +214,6 @@ class Calculator(QWidget):
         total_count = sum(self.memory.values())
         self.display.setText(f"Paměť = {total_count} hodnot")
         self.memory_panel.update_memory(self.memory)
-        # Hlasová hláška
         self.voice.speak(f"Hodnota {format_czech_number(value)} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
 
     def memory_recall(self):
@@ -267,6 +266,47 @@ class Calculator(QWidget):
         expr = self.display.text()
         mode = self.mode_combo.currentText()
         try:
+            # ---------------- STATISTIKA ----------------
+            if mode == "Statistika":
+                data = list(self.memory.keys())
+                if not data:
+                    self.voice.speak("Paměť je prázdná")
+                    self.display.setText("Paměť je prázdná")
+                    return
+
+                if sender == "Průměr":
+                    result = statistics.mean(data)
+                elif sender == "Medián":
+                    result = statistics.median(data)
+                elif sender == "Rozptyl":
+                    result = statistics.variance(data) if len(data) > 1 else 0
+                elif sender == "Směrodatná odchylka":
+                    result = statistics.stdev(data) if len(data) > 1 else 0
+                elif sender == "Minimum":
+                    result = min(data)
+                elif sender == "Maximum":
+                    result = max(data)
+                elif sender == "Rozsah":
+                    result = max(data) - min(data)
+                elif sender == "Vx":
+                    result = statistics.variance(data) if len(data) > 1 else 0
+                elif sender == "DATA SET":
+                    text = ', '.join([f"{format_czech_number(k)} krát {v}" for k,v in self.memory.items()])
+                    self.voice.speak(f"Čísla v paměti: {text}" if text else "Paměť je prázdná")
+                    return
+                elif sender == "Graf":
+                    self.show_graph()
+                    return
+                else:
+                    return
+
+                self.display.setText(format_czech_number(result))
+                self.last_number = result
+                self.history.append((datetime.datetime.now(), result))
+                self.voice.speak(f"{sender} = {format_czech_number(result)}")
+                return
+
+            # ---------------- ZÁKLADNÍ / VĚDECKÝ ----------------
             if sender in ['C','='] and mode in ["Základní","Vědecký"]:
                 if sender == 'C':
                     self.display.clear()
@@ -285,14 +325,8 @@ class Calculator(QWidget):
                 return
 
             if sender == "Graf": self.show_graph(); return
-            if sender == "DATA SET":
-                if self.memory:
-                    text = ', '.join([f"{format_czech_number(k)} krát {v}" for k,v in self.memory.items()])
-                    self.voice.speak(f"Čísla v paměti: {text}")
-                else:
-                    self.voice.speak("Paměť je prázdná")
-                return
 
+            # Základní / vědecké tlačítko
             if mode in ["Základní","Vědecký"]:
                 self.display.setText(expr + sender)
                 return

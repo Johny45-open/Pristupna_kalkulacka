@@ -1,24 +1,20 @@
 import threading
-import io
+import logging
 
-from gtts import gTTS
-import pygame
+from accessible_output2.outputs.auto import Auto
 
 
 class VoiceManager:
     def __init__(self):
         self.lock = threading.Lock()
+        self.output = Auto()
 
     def speak(self, text):
         threading.Thread(target=self._speak_thread, args=(text,)).start()
 
     def _speak_thread(self, text):
         with self.lock:
-            tts = gTTS(text=text, lang='cs')
-            fp = io.BytesIO()
-            tts.write_to_fp(fp)
-            fp.seek(0)
-            pygame.mixer.music.load(fp, 'mp3')
-            pygame.mixer.music.play()
-            while pygame.mixer.music.get_busy():
-                pygame.time.Clock().tick(10)
+            try:
+                self.output.speak(text)
+            except Exception as e:
+                logging.error(f"Chyba při hlasovém výstupu: {e}")

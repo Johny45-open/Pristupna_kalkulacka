@@ -1,10 +1,6 @@
 import sys
 
-import pygame
-
 from PyQt6.QtWidgets import QApplication
-
-pygame.mixer.init()
 
 from calculator import Calculator
 

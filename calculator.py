@@ -6,7 +6,7 @@ import statistics
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QCheckBox,
-    QFileDialog, QGridLayout, QPushButton,
+    QFileDialog, QGridLayout, QPushButton, QSpinBox, QLabel,
 )
 from PyQt6.QtCore import Qt
 
@@ -46,6 +46,14 @@ class Calculator(QWidget):
         self.formula_checkbox.setChecked(True)
         self.formula_checkbox.stateChanged.connect(self.toggle_formula)
         display_layout.addWidget(self.formula_checkbox)
+
+        self.multiplicity_label = QLabel("Počet vložení do paměti:")
+        self.multiplicity_spin = QSpinBox()
+        self.multiplicity_spin.setMinimum(1)
+        self.multiplicity_spin.setValue(1)
+        self.multiplicity_spin.setToolTip("Kolikrát se aktuální hodnota vloží do statistické paměti najednou")
+        display_layout.addWidget(self.multiplicity_label)
+        display_layout.addWidget(self.multiplicity_spin)
 
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Základní", "Vědecký", "Statistika", "Převody"])
@@ -114,13 +122,14 @@ class Calculator(QWidget):
             return
 
         val = self.last_number
-        self.memory[val] = self.memory.get(val, 0) + 1
-        self.stat_memory[val] = self.stat_memory.get(val, 0) + 1
+        count = self.multiplicity_spin.value()
+        self.memory[val] = self.memory.get(val, 0) + count
+        self.stat_memory[val] = self.stat_memory.get(val, 0) + count
         self.memory_panel.update_memory(self.memory)
 
         formatted_value = format_czech_number(val)
         total_count = sum(self.memory.values())
-        self.voice.speak(f"Hodnota {formatted_value} byla přidána do paměti. Celkem je nyní {total_count} hodnot.")
+        self.voice.speak(f"Hodnota {formatted_value} byla přidána do paměti {count}krát. Celkem je nyní {total_count} hodnot.")
 
     def memory_recall(self):
         if not self.memory:
